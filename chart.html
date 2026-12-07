@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chart Real-time</title>
+<style>
+/* Palet disesuaikan ke warna resmi Binance: bg #0B0E11, candle hijau #0ECB81 /
+   merah #F6465D, aksen kuning khas #F0B90B (dipakai Binance utk tombol/label
+   terpilih, bukan biru) */
+:root{color-scheme:dark;--bg:#0b0e11;--panel:#181a20;--line:#2b3139;--tx:#eaecef;--mut:#848e9c;--up:#0ecb81;--dn:#f6465d;--rsi:#f0b90b;--bn:#f0b90b;--red2:#f6465d;--vio:#9d6bff;--ad:#e8b04a;--acc:#f0b90b}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--tx);font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
+.top{border-bottom:1px solid var(--line)}
+.chips{display:block;margin:6px 8px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);
+  background:#131722;color:var(--acc);font:inherit;font-size:13px;font-weight:700;width:auto;max-width:160px}
+.bar{display:flex;align-items:center;gap:8px;padding:0 8px 6px;flex-wrap:wrap}
+.tfs{display:flex;gap:2px}
+.tf,.tg{padding:3px 7px;border:0;border-radius:5px;background:transparent;color:var(--mut);font:inherit;font-size:10.4px;cursor:pointer}
+.tf.on,.tg.on{background:var(--panel);color:var(--tx)}
+.tg{border:1px solid var(--line)}
+.st{margin-left:auto;font-size:8.8px;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--mut)}
+.st.live{color:var(--up);border-color:var(--up)}
+.st.hist{color:var(--acc);border-color:var(--acc)}
+.price{display:flex;align-items:baseline;gap:10px;padding:0 10px 4px}
+.price b{font-size:22px;font-variant-numeric:tabular-nums}
+.leg{display:flex;flex-wrap:wrap;gap:2px 14px;padding:0 10px 8px;font-size:11.5px;color:var(--mut);font-variant-numeric:tabular-nums}
+.leg i{font-style:normal;color:var(--tx)}
+.leg .r i{color:var(--rsi)}
+.leg .m1 i{color:var(--bn)}
+.leg .m2 i{color:var(--red2)}
+.leg .buy i{color:#0ecb81}
+.leg .sell i{color:#f6465d}
+.leg .e1 i{color:#38bdf8}
+.leg .e2 i{color:#e879f9}
+.leg .e3 i{color:#e5e7eb}
+.leg .a i{color:var(--vio)}
+#c{position:relative;flex:1;min-height:0;padding-bottom:env(safe-area-inset-bottom,0px)}
+.fppop{position:absolute;z-index:40;background:#11151c;border:1px solid #2b3139;border-radius:8px;
+  padding:6px 7px;font-size:10px;min-width:160px;max-width:230px;box-shadow:0 6px 18px rgba(0,0,0,.5);
+  font-family:system-ui,sans-serif}
+.fppop .hd{display:flex;justify-content:space-between;align-items:center;color:#848e9c;font-size:9px;
+  margin-bottom:4px;padding-bottom:4px;border-bottom:1px solid #2b3139}
+.fppop .hd .x{cursor:pointer;color:#848e9c;padding:0 3px}
+.fppop .rows{max-height:230px;overflow-y:auto}
+.fppop .r{display:flex;align-items:center;gap:4px;font-size:9.5px;line-height:1.55;white-space:nowrap}
+.fppop .r.poc{background:rgba(240,185,11,.14);border-radius:3px}
+.fppop .r .s{color:#f6465d;width:50px;text-align:right}
+.fppop .r .p{width:62px;text-align:center;color:#eaecef;font-weight:600}
+.fppop .r .b{color:#0ecb81;width:50px}
+.fppop .tail{margin-top:4px;padding-top:4px;border-top:1px solid #2b3139;font-size:9.5px;color:#848e9c}
+.fppop .tail .tr{display:flex;justify-content:space-between;padding:1px 0}
+#ov{position:absolute;left:0;top:0;pointer-events:none;z-index:3}
+.mcapline{margin-left:auto;font-size:10.3px;color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums;padding-right:2px}
+.mcapline b{color:var(--tx);font-weight:600}
+.mcapline span{margin-left:12px}
+.tg.tool-on{background:var(--acc);border-color:var(--acc);color:#07111d}
+#pad{position:absolute;left:6px;top:6px;z-index:5;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+#pad [hidden]{display:none!important}
+#pad button{width:26px;height:26px;padding:0;border:1px solid var(--line);border-radius:6px;background:rgba(24,26,32,.88);color:var(--tx);font:inherit;font-size:10px;cursor:pointer;touch-action:manipulation}
+#pad .pg{display:grid;grid-template-columns:repeat(3,26px);gap:3px}
+#pad button.on{background:var(--acc);border-color:var(--acc);color:#07111d}
+#pad button.off{opacity:.35}
+#fp{flex:none;display:flex;flex-direction:column;height:clamp(190px,36dvh,340px);border-top:1px solid var(--line);background:var(--bg)}
+#fp[hidden]{display:none}
+.fpm{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:5px 8px 2px}
+.fpm div{min-width:0}
+.fpm small{display:block;color:var(--mut);font-size:8.5px;text-transform:uppercase;letter-spacing:.4px}
+.fpm b{display:block;font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fpn{padding:0 8px 3px;font-size:9px;color:var(--mut)}
+.fph,.fpr{display:grid;grid-template-columns:1fr 78px 1fr;gap:0 4px;align-items:center}
+.fph{padding:2px 8px;color:var(--mut);font-size:8.5px;text-align:center;border-bottom:1px solid var(--line)}
+#fpb{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain;font-size:10px;font-variant-numeric:tabular-nums}
+.fpr{padding:1px 8px}
+.fpr .p{text-align:center;font-weight:600;color:#fff;white-space:nowrap}
+.fpr .s,.fpr .b{height:16px;display:flex;align-items:center;padding:0 5px;border-radius:2px;white-space:nowrap;overflow:hidden;min-width:2px}
+.fpr .s{justify-self:end;justify-content:flex-start;background:rgba(246,70,93,.25);border-right:3px solid #f6465d;color:#ffb3bc}
+.fpr .b{justify-self:start;justify-content:flex-end;background:rgba(14,203,129,.25);border-left:3px solid #0ecb81;color:#a3ffda}
+.fpr.poc{background:rgba(240,185,11,.18)}
+.fpr.poc .p{color:#f0b90b;text-shadow:0 0 8px rgba(240,185,11,.6)}
+.fpr .p i{font-style:normal;background:#f0b90b;color:#000;font-size:8px;padding:0 3px;border-radius:2px;margin-left:3px;font-weight:700}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="top">
+  <select class="chips" id="chips"></select>
+  <div class="bar"><div class="tfs" id="tfs"></div><div class="tfs"><button class="tg on" id="tHtf">HTF 4h</button><button class="tg on" id="tVp">VP 4h</button><button class="tg on" id="tVp1d">VP 1d</button><button class="tg on" id="tVpUsd">VP $</button><button class="tg on" id="tEma">EMA</button><button class="tg" id="tFp">FP</button><button class="tg" id="tCl">Cluster</button><button class="tg" id="tDom">DOM</button></div><span class="st" id="st">MEMUAT</span></div>
+  <div class="bar"><div class="tfs"><button class="tg" id="tLineTool" title="Garis tren: klik 2 titik di chart">Garis</button><button class="tg" id="tFibTool" title="Fibonacci retracement: klik titik tinggi lalu titik rendah">Fib</button><button class="tg" id="tNoteTool" title="Catatan: klik 1 titik di chart, isi teksnya">Note</button><button class="tg" id="tDrawClear" title="Hapus semua gambar di aset ini">Hapus</button></div><div class="mcapline">M.cap = <b id="mcVal">-</b><span>C.supp = <b id="csVal">-</b></span></div></div>
+  <div class="price"><b id="pp">-</b><span id="pc">-</span></div>
+  <div class="leg">
+    <span>O <i id="lo">-</i></span><span>H <i id="lh">-</i></span><span>L <i id="ll">-</i></span><span>C <i id="lc">-</i></span>
+    <span>Vol <i id="lv">-</i></span><span class="buy">Buy <i id="lbuy">-</i></span><span class="sell">Sell <i id="lsell">-</i></span><span class="e1">EMA13 <i id="le1">-</i></span><span class="e2">EMA100 <i id="le2">-</i></span><span class="e3">EMA200 <i id="le3">-</i></span><span class="r">RSI 14 <i id="lr">-</i></span><span class="m1">DIF <i id="lm1">-</i></span><span class="m2">DEA <i id="lm2">-</i></span><span class="a">A/D <i id="la">-</i></span>
+  </div>
+</div>
+<div id="c"><div id="fpPop" class="fppop" hidden></div></div>
+<div id="fp" hidden>
+  <div class="fpm"><div><small>Total Vol</small><b id="fpV">-</b></div><div><small>Net Delta</small><b id="fpD">-</b></div><div><small>Delta %</small><b id="fpP">-</b></div><div><small>POC</small><b id="fpC">-</b></div></div>
+  <div class="fpn" id="fpn">memuat ...</div>
+  <div class="fph"><span>MARKET SELL</span><span>HARGA</span><span>MARKET BUY</span></div>
+  <div id="fpb"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.0.0/dist/lightweight-charts.standalone.production.js"></script>
+<script>
+/* ===== PENGATURAN: terhubung ke dashser.py ===== */
+// Host diambil dari localStorage key "ws_host" -- SAMA dengan yang dipakai
+// dashboard.html. File ini biasanya nangkring sebagai iframe di dalam
+// Dashboard_v2-1.html (satu origin), jadi localStorage-nya kebagi otomatis;
+// kalau mau isi manual, buka chart.html standalone & jalankan di console:
+//   localStorage.setItem('ws_host', '192.168.x.x')
+const WS_HOST = localStorage.getItem('ws_host') || '127.0.0.1';
+const CONFIG = {
+  HTTP: `http://${WS_HOST}:8766`,                // server HTTP kecil khusus histori (dashser.py)
+  WS:   `ws://${WS_HOST}:8765/chart`,            // path /chart di WS server dashser.py (port sama dgn dashboard, beda jalur)
+  HISTORY: (pair, tf) => `/api/klines?symbol=${pair}&interval=${tf}&limit=500`,
+  FPHIST: (pair, min) => `/api/footprint_hist?symbol=${pair}&minutes=${min}&candles=40`,   // cluster per candle (dashser.py)
+  DEPTH: (pair) => `/api/depth?symbol=${pair}&limit=500`,   // order book (dashser.py)
+  FOOTPRINT: (pair, min) => `/api/footprint?symbol=${pair}&minutes=${min}`,   // order flow dari aggTrades (dashser.py)
+  SYMBOLS: '/api/symbols',                        // daftar top 250 asset (CoinGecko x Binance USDT) dari chart_server.py
+  MARKETCAP: sym => `/api/marketcap?symbol=${sym}`,   // market cap + circulating supply per simbol
+  PAIR: { USDT: 'USDTUSD', USDC: 'USDCUSDT' },   // selain ini otomatis SIMBOL+USDT
+  TIMEOUT: 3000
+};
+// Fallback KALAU server /api/symbols gagal dihubungi (mis. offline) -- dipakai sementara biar
+// chart.html tetap bisa dibuka (mode demo). Daftar asli (top 250, sesuai Binance USDT) dipoll
+// dari server lewat initSymbols() di bagian bawah skrip.
+const SYMBOLS_FALLBACK = ['BTC','XAUT','USDT','ETH','XRP','BNB','SOL','USDC','TRX','ZEC','TAO','DASH','BERA','HYPE','ADA','LINK','BCH','XLM','SUI','AVAX','TON','LTC','HBAR',
+  'DOT','ATOM','ETC','ICP','APT','ARB','OP','NEAR','FIL','ALGO','VET','RENDER','INJ','UNI','AAVE','KAS','CRV','JUP','TIA','ENA','WLD','PYTH','CRO','MNT','RAY','SEI','STX','POL'];
+let SYMBOLS = SYMBOLS_FALLBACK.slice();
+/* ========================================================= */
+
+const TFS = {'1m':60,'5m':300,'15m':900,'1h':3600,'4h':14400,'1d':86400};
+const DEMO_BASE = {BTC:90000,XAUT:4000,USDT:1,ETH:3100,XRP:2.3,BNB:900,SOL:140,USDC:1,TRX:.28,ZEC:50,TAO:350,DASH:25,BERA:4,HYPE:30,ADA:.5,LINK:15,BCH:500,XLM:.25,SUI:3,AVAX:20,TON:2.2,LTC:90,HBAR:.2,
+  DOT:4,ATOM:4,ETC:18,ICP:5,APT:4,ARB:.4,OP:.9,NEAR:2.5,FIL:2,ALGO:.15,VET:.02,RENDER:3,INJ:11,UNI:7,AAVE:150,KAS:.08,CRV:.5,JUP:.5,TIA:2,ENA:.3,WLD:.8,PYTH:.1,CRO:.1,MNT:.8,RAY:2.5,SEI:.2,STX:.6,POL:.2};
+const UP = '#0ecb81', DN = '#f6465d';   // hijau/merah resmi Binance
+const $ = id => document.getElementById(id);
+
+let sym = 'BTC', tf = '5m', candles = [], mode = 'demo', ws = null, demoTimer = null, loadId = 0, last = {};
+
+/* ---------- tools gambar: Garis / Fibonacci / Note, disimpan per simbol di localStorage ---------- */
+function loadDrawings() { try { return JSON.parse(localStorage.getItem('chart_drawings') || '{}'); } catch (e) { return {}; } }
+function saveDrawings() { try { localStorage.setItem('chart_drawings', JSON.stringify(drawings)); } catch (e) {} }
+let drawings = loadDrawings();   // { SIMBOL: [ {id,type:'line'|'fib'|'note', p1:{time,price}, p2?, text?} ] }
+let drawVer = 0, toolMode = null, toolPts = [];
+function addDrawing(d) {
+  d.id = Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+  (drawings[sym] = drawings[sym] || []).push(d);
+  saveDrawings(); drawVer++; sig = '';
+}
+function syncToolBtns() {
+  $('tLineTool').classList.toggle('tool-on', toolMode === 'line');
+  $('tFibTool').classList.toggle('tool-on', toolMode === 'fib');
+  $('tNoteTool').classList.toggle('tool-on', toolMode === 'note');
+}
+function setToolMode(m) { toolMode = (toolMode === m) ? null : m; toolPts = []; syncToolBtns(); sig = ''; }
+$('tLineTool').onclick = () => setToolMode('line');
+$('tFibTool').onclick = () => setToolMode('fib');
+$('tNoteTool').onclick = () => setToolMode('note');
+$('tDrawClear').onclick = () => {
+  if (!(drawings[sym] || []).length) return;
+  if (!confirm(`Hapus semua gambar untuk ${sym}?`)) return;
+  drawings[sym] = []; saveDrawings(); drawVer++; sig = '';
+};
+
+/* ---------- geser (drag) Garis/Fib/Note yang sudah ditaruh, ke segala arah ---------- */
+// Cara pakai: tahan & seret salah satu ujung (titik) buat ubah bentuknya, atau tahan bagian
+// tengah/badan gambar buat menggeser seluruh objek. Tidak aktif selagi toolMode lagi nunggu
+// klik penempatan baru (Garis/Fib/Note), supaya tidak bentrok sama alur taruh-gambar-baru.
+function distToSeg(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1, len2 = dx * dx + dy * dy;
+  let t = len2 ? ((px - x1) * dx + (py - y1) * dy) / len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+function hitTestDrawings(px, py) {
+  const ts = chart.timeScale(), list = drawings[sym] || [], HR = 16;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const d = list[i];
+    const x1 = ts.timeToCoordinate(d.p1.time), y1 = candle.priceToCoordinate(d.p1.price);
+    if (x1 == null || y1 == null) continue;
+    if (d.type === 'note') { if (Math.hypot(px - x1, py - y1) <= HR + 4) return { d, part: 'p1' }; continue; }
+    const x2 = ts.timeToCoordinate(d.p2.time), y2 = candle.priceToCoordinate(d.p2.price);
+    if (x2 == null || y2 == null) continue;
+    if (Math.hypot(px - x1, py - y1) <= HR) return { d, part: 'p1' };
+    if (Math.hypot(px - x2, py - y2) <= HR) return { d, part: 'p2' };
+    if (d.type === 'line' && distToSeg(px, py, x1, y1, x2, y2) <= 9) return { d, part: 'body' };
+    if (d.type === 'fib') {
+      const L = Math.min(x1, x2) - 4, R = Math.max(x1, x2) + 4, T = Math.min(y1, y2) - 4, B = Math.max(y1, y2) + 4;
+      if (px >= L && px <= R && py >= T && py <= B) return { d, part: 'body' };
+    }
+  }
+  return null;
+}
+let dragInfo = null;
+const cEl = $('c');
+function ptFromEvent(e) { const r = cEl.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+cEl.addEventListener('pointerdown', e => {
+  if (toolMode) return;                           // lagi nunggu klik taruh gambar baru -> biarkan subscribeClick yang urus
+  if (!(drawings[sym] || []).length) return;
+  const { x: px, y: py } = ptFromEvent(e), hit = hitTestDrawings(px, py);
+  if (!hit) return;
+  e.preventDefault(); e.stopPropagation();
+  dragInfo = { d: hit.d, part: hit.part, startPx: px, startPy: py,
+               origP1: { ...hit.d.p1 }, origP2: hit.d.p2 ? { ...hit.d.p2 } : null };
+  try { cEl.setPointerCapture(e.pointerId); } catch (_) {}
+}, { capture: true });
+cEl.addEventListener('pointermove', e => {
+  if (!dragInfo) return;
+  e.preventDefault(); e.stopPropagation();
+  const { x: px, y: py } = ptFromEvent(e), ts = chart.timeScale(), { d, part } = dragInfo;
+  if (part === 'body') {
+    const dPx = px - dragInfo.startPx, dPy = py - dragInfo.startPy;
+    const x1 = ts.timeToCoordinate(dragInfo.origP1.time), y1 = candle.priceToCoordinate(dragInfo.origP1.price);
+    if (x1 == null || y1 == null) return;
+    const nt1 = ts.coordinateToTime(x1 + dPx), np1 = candle.coordinateToPrice(y1 + dPy);
+    if (nt1 == null || np1 == null) return;
+    d.p1 = { time: nt1, price: np1 };
+    if (d.p2 && dragInfo.origP2) {
+      const x2 = ts.timeToCoordinate(dragInfo.origP2.time), y2 = candle.priceToCoordinate(dragInfo.origP2.price);
+      if (x2 != null && y2 != null) {
+        const nt2 = ts.coordinateToTime(x2 + dPx), np2 = candle.coordinateToPrice(y2 + dPy);
+        if (nt2 != null && np2 != null) d.p2 = { time: nt2, price: np2 };
+      }
+    }
+  } else {
+    const time = ts.coordinateToTime(px), price = candle.coordinateToPrice(py);
+    if (time == null || price == null) return;
+    d[part] = { time, price };
+  }
+  drawVer++; sig = '';
+}, { capture: true });
+function endDrag(e) {
+  if (!dragInfo) return;
+  try { cEl.releasePointerCapture(e.pointerId); } catch (_) {}
+  dragInfo = null; saveDrawings();
+}
+cEl.addEventListener('pointerup', endDrag, { capture: true });
+cEl.addEventListener('pointercancel', endDrag, { capture: true });
+
+/* ---------- market cap & circulating supply (pojok kanan atas, dari chart_server.py /api/marketcap) ---------- */
+let mcReq = 0;
+async function loadMcap() {
+  const id = ++mcReq;
+  $('mcVal').textContent = '...'; $('csVal').textContent = '...';
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), CONFIG.TIMEOUT);
+  try {
+    const r = await fetch(CONFIG.HTTP + CONFIG.MARKETCAP(sym), { signal: ctl.signal });
+    const j = await r.json();
+    if (id !== mcReq) return;
+    if (!r.ok || j.error || j.market_cap == null) { $('mcVal').textContent = '-'; $('csVal').textContent = '-'; return; }
+    const full = v => v == null ? '-' : Math.round(v).toLocaleString('en-US');
+    $('mcVal').textContent = '$' + full(j.market_cap);
+    $('csVal').textContent = full(j.circulating_supply);
+  } catch (e) { if (id === mcReq) { $('mcVal').textContent = '-'; $('csVal').textContent = '-'; } } finally { clearTimeout(t); }
+}
+
+/* ---------- chart: harga + volume | RSI | A/D ---------- */
+const chart = LightweightCharts.createChart($('c'), {
+  autoSize: true,
+  layout: { background: { type: 'solid', color: '#0b0e11' }, textColor: '#848e9c', fontSize: 11, attributionLogo: false,
+            panes: { separatorColor: '#2b3139', separatorHoverColor: '#363d47' } },
+  grid: { vertLines: { color: '#1a1d24' }, horzLines: { color: '#1a1d24' } },
+  rightPriceScale: { borderColor: '#2b3139' },
+  timeScale: { borderColor: '#2b3139', timeVisible: true, secondsVisible: false, minBarSpacing: 0.05, rightOffset: 4 },
+  crosshair: { mode: 0 },
+  // geser kiri-kanan (drag), zoom (cubit 2 jari / scroll), zoom harga (drag sumbu harga kanan), double-tap sumbu = reset
+  handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
+  handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true } }
+});
+const candle = chart.addSeries(LightweightCharts.CandlestickSeries,
+  { upColor: UP, downColor: DN, wickUpColor: UP, wickDownColor: DN, borderVisible: false }, 0);
+const EMAS = [[13, '#38bdf8', 'e1'], [100, '#e879f9', 'e2'], [200, '#e5e7eb', 'e3']];   // [periode, warna, kunci]
+const emaS = EMAS.map(([n, col]) => chart.addSeries(LightweightCharts.LineSeries,
+  { color: col, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }, 0));
+const vol = chart.addSeries(LightweightCharts.HistogramSeries,
+  { priceFormat: { type: 'volume' }, priceScaleId: 'vol', priceLineVisible: false, lastValueVisible: false,
+    autoscaleInfoProvider: o => { const r = o(); if (r) r.priceRange.minValue = 0; return r; } }, 1);
+// Lapisan buy-volume digambar DI ATAS vol (total), skala vertikal 'vol' SAMA
+// persis -> karena buy selalu <= total, hijau "menutupi" bagian bawah bar
+// merah, sisanya yang masih kelihatan merah di atas = porsi sell. Kelihatan
+// kayak 1 bar bertumpuk 2 warna, padahal 2 series histogram independen.
+const volBuy = chart.addSeries(LightweightCharts.HistogramSeries,
+  { priceFormat: { type: 'volume' }, priceScaleId: 'vol', priceLineVisible: false, lastValueVisible: false }, 1);
+const difS = chart.addSeries(LightweightCharts.LineSeries, { color: '#f0b90b', lineWidth: 1, priceScaleId: 'macd', priceLineVisible: false, lastValueVisible: false }, 1);
+const deaS = chart.addSeries(LightweightCharts.LineSeries, { color: '#f6465d', lineWidth: 1, priceScaleId: 'macd', priceLineVisible: false, lastValueVisible: false }, 1);
+difS.priceScale().applyOptions({ scaleMargins: { top: 0.15, bottom: 0.15 } });
+difS.createPriceLine({ price: 0, color: '#2b3139', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+const rsiS = chart.addSeries(LightweightCharts.LineSeries,
+  { color: '#f0b90b', lineWidth: 2, priceLineVisible: false, lastValueVisible: true,
+    autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) }, 2);
+[70, 25].forEach(p => rsiS.createPriceLine({ price: p, color: '#2b3139', lineWidth: 1, lineStyle: 2, axisLabelVisible: false }));
+const adS = chart.addSeries(LightweightCharts.LineSeries,
+  { color: '#9d6bff', lineWidth: 2, priceLineVisible: false }, 3);
+function setPaneHeights() { try { const p = chart.panes(); p[1].setHeight(100); p[2].setHeight(76); p[3].setHeight(76); } catch (e) {} }
+setPaneHeights();
+
+/* ---------- FIX: chart dimuat saat tersembunyi (iframe di overlay Dashboard = 0x0) ----------
+   fitContent() pada lebar 0 membuat candle terjepit (minBarSpacing) + tinggi panel kacau.
+   Saat area chart pertama kali punya ukuran nyata, hitung ulang tampilan SEKALI. */
+let needFit = false;
+function visibleOK() { const el = $('c'); return el.clientWidth > 80 && el.clientHeight > 80; }
+function refit() {
+  if (!visibleOK()) { needFit = true; return; }
+  needFit = false;
+  chart.applyOptions({ width: $('c').clientWidth, height: $('c').clientHeight });
+  setPaneHeights();
+  psc().applyOptions({ autoScale: true });
+  chart.timeScale().fitContent();
+}
+new ResizeObserver(() => { if (needFit && visibleOK()) requestAnimationFrame(refit); }).observe($('c'));
+window.addEventListener('message', e => { if (e.data === 'chart-show') requestAnimationFrame(() => requestAnimationFrame(refit)); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && needFit) refit(); });
+
+/* ---------- indikator ---------- */
+function calcRSI(cs, n = 14) {
+  const out = []; let g = 0, l = 0;
+  for (let i = 1; i < cs.length; i++) {
+    const d = cs[i].close - cs[i - 1].close, u = Math.max(d, 0), w = Math.max(-d, 0);
+    if (i <= n) { g += u; l += w; if (i === n) { g /= n; l /= n; out.push({ time: cs[i].time, value: l === 0 ? 100 : 100 - 100 / (1 + g / l) }); } }
+    else { g = (g * (n - 1) + u) / n; l = (l * (n - 1) + w) / n; out.push({ time: cs[i].time, value: l === 0 ? 100 : 100 - 100 / (1 + g / l) }); }
+  }
+  return out;
+}
+function calcAD(cs) {
+  let s = 0;
+  return cs.map(c => { const r = c.high - c.low; s += r > 0 ? ((c.close - c.low) - (c.high - c.close)) / r * c.volume : 0; return { time: c.time, value: s }; });
+}
+function calcMACD(cs, f = 12, sl = 26, g = 9) {
+  const kf = 2 / (f + 1), ks = 2 / (sl + 1), kg = 2 / (g + 1), dif = [], dea = [];
+  let ef, es, d = null, cnt = 0;
+  cs.forEach((c, i) => {
+    ef = i ? c.close * kf + ef * (1 - kf) : c.close;
+    es = i ? c.close * ks + es * (1 - ks) : c.close;
+    if (i < sl - 1) return;
+    const v = ef - es; dif.push({ time: c.time, value: v });
+    d = d == null ? v : v * kg + d * (1 - kg);
+    if (++cnt >= g) dea.push({ time: c.time, value: d });
+  });
+  return { dif, dea };
+}
+function calcEMA(cs, n) {        // bibit EMA = rata-rata n candle pertama (SMA), lalu rumus EMA biasa
+  const out = [], k = 2 / (n + 1); let e = null, sum = 0;
+  cs.forEach((c, i) => {
+    if (i < n - 1) { sum += c.close; return; }
+    if (i === n - 1) { sum += c.close; e = sum / n; } else e = c.close * k + e * (1 - k);
+    out.push({ time: c.time, value: e });
+  });
+  return out;
+}
+// Kalau server kirim data buy (c.buy ada): lapisan dasar SELALU merah (mewakili
+// total/"sell" yang kelihatan di atas hijau). Kalau data buy nggak ada: balik ke
+// perilaku lama (warna ikut arah candle) -- jangan ngarang split kalau datanya nggak ada.
+const volPoint = c => c.buy != null
+  ? { time: c.time, value: c.volume, color: DN }
+  : { time: c.time, value: c.volume, color: c.close >= c.open ? UP : DN };
+const buyPoint = c => ({ time: c.time, value: c.buy != null ? c.buy : 0, color: UP });
+
+/* ---------- tampilan ---------- */
+const prec = p => p >= 100 ? 2 : p >= 10 ? 3 : p >= 1 ? 4 : 6;
+const fp = v => (v == null || isNaN(v)) ? '-' : v.toLocaleString('en-US', { minimumFractionDigits: prec(candles.length ? candles[candles.length - 1].close : v), maximumFractionDigits: prec(candles.length ? candles[candles.length - 1].close : v) });
+const fk = v => v == null ? '-' : Math.abs(v) >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : v.toFixed(1);
+
+const fm = v => v == null ? '-' : (Math.abs(v) >= 1 ? v.toFixed(2) : v.toPrecision(2));
+function showLegend(c, L) {
+  $('lo').textContent = fp(c.open); $('lh').textContent = fp(c.high); $('ll').textContent = fp(c.low); $('lc').textContent = fp(c.close);
+  $('lv').textContent = fk(c.volume);
+  if (c.buy != null && c.volume > 0) {
+    const sell = c.volume - c.buy;
+    $('lbuy').textContent = fk(c.buy) + ' (' + Math.round(c.buy / c.volume * 100) + '%)';
+    $('lsell').textContent = fk(sell) + ' (' + Math.round(sell / c.volume * 100) + '%)';
+  } else { $('lbuy').textContent = '-'; $('lsell').textContent = '-'; }
+  $('le1').textContent = fp(L.e1); $('le2').textContent = fp(L.e2); $('le3').textContent = fp(L.e3);
+  $('lr').textContent = L.r == null ? '-' : L.r.toFixed(1); $('lm1').textContent = fm(L.m1); $('lm2').textContent = fm(L.m2); $('la').textContent = fk(L.a);
+}
+function showPrice() {
+  if (!candles.length) return;
+  const c = candles[candles.length - 1], ch = (c.close - candles[0].open) / candles[0].open * 100;
+  $('pp').textContent = fp(c.close);
+  $('pc').textContent = (ch >= 0 ? '+' : '') + ch.toFixed(2) + '% dalam jendela';
+  $('pc').style.color = ch >= 0 ? UP : DN;
+}
+function setStatus(s) {
+  const el = $('st'); el.className = 'st ' + s;
+  const t = { live: 'LIVE', demo: '', hist: 'HISTORI', load: 'MEMUAT' }[s];
+  el.textContent = t; el.style.display = t ? '' : 'none';
+}
+chart.subscribeCrosshairMove(p => {
+  if (!candles.length) return;
+  const d = p.seriesData && p.seriesData.get(candle);
+  if (!d || !p.time) { showLegend(candles[candles.length - 1], last); return; }
+  const full = candles.find(c => c.time === p.time) || d;
+  const g = sr => { const v = p.seriesData.get(sr); return v ? v.value : null; };
+  showLegend(full, { r: g(rsiS), a: g(adS), m1: g(difS), m2: g(deaS), e1: g(emaS[0]), e2: g(emaS[1]), e3: g(emaS[2]) });
+});
+
+/* ---------- data ---------- */
+function norm(k) {
+  let t, o, h, l, c, v, bv;
+  if (Array.isArray(k)) { [t, o, h, l, c, v] = k; bv = k.length >= 10 ? k[9] : k.length === 7 ? k[6] : undefined; }   // 10+ kolom = format kline Binance (taker buy base di indeks 9)
+  else { t = k.t ?? k.time ?? k.openTime; o = k.o ?? k.open; h = k.h ?? k.high; l = k.l ?? k.low; c = k.c ?? k.close; v = k.v ?? k.volume; bv = k.bv ?? k.buyVolume ?? k.takerBuyBase ?? k.taker_buy_base; }
+  t = +t; if (t > 1e11) t /= 1000;
+  const vol = +v || 0, buy = (bv == null || bv === '') ? NaN : Math.min(vol, Math.max(0, +bv));
+  return { time: Math.floor(t), open: +o, high: +h, low: +l, close: +c, volume: vol, buy: Number.isFinite(buy) ? buy : undefined };
+}
+const valid = k => [k.time, k.open, k.high, k.low, k.close].every(Number.isFinite);
+const pairOf = s => CONFIG.PAIR[s] || s + 'USDT';
+
+function paint(fit) {
+  candle.setData(candles.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
+  vol.setData(candles.map(volPoint));
+  volBuy.setData(candles.map(buyPoint));
+  const lv = x => x.length ? x[x.length - 1].value : null;
+  const r = calcRSI(candles), a = calcAD(candles), m = calcMACD(candles);
+  const ema = EMAS.map(([n]) => calcEMA(candles, n));
+  rsiS.setData(r); adS.setData(a); difS.setData(m.dif); deaS.setData(m.dea);
+  emaS.forEach((sr, i) => sr.setData(ema[i]));
+  last = { r: lv(r), a: lv(a), m1: lv(m.dif), m2: lv(m.dea), e1: lv(ema[0]), e2: lv(ema[1]), e3: lv(ema[2]) };
+  if (fit) { if (!visibleOK()) needFit = true; psc().applyOptions({ autoScale: true }); chart.timeScale().fitContent(); }
+  showPrice(); showLegend(candles[candles.length - 1], last);
+}
+function tick(k) {
+  const lc = candles[candles.length - 1];
+  if (lc && k.time < lc.time) return;
+  if (lc && k.time === lc.time) candles[candles.length - 1] = k;
+  else { candles.push(k); if (candles.length > 1000) candles.shift(); }
+  candle.update({ time: k.time, open: k.open, high: k.high, low: k.low, close: k.close });
+  vol.update(volPoint(k)); volBuy.update(buyPoint(k));
+  const up = (sr, arr, key) => { if (arr.length) { sr.update(arr[arr.length - 1]); last[key] = arr[arr.length - 1].value; } };
+  const m = calcMACD(candles);
+  up(rsiS, calcRSI(candles), 'r'); up(adS, calcAD(candles), 'a'); up(difS, m.dif, 'm1'); up(deaS, m.dea, 'm2');
+  EMAS.forEach(([n, , key], i) => up(emaS[i], calcEMA(candles, n), key));
+  showPrice(); showLegend(k, last);
+}
+
+async function fetchHist() {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), CONFIG.TIMEOUT);
+  try {
+    const r = await fetch(CONFIG.HTTP + CONFIG.HISTORY(pairOf(sym), tf), { signal: ctl.signal });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const arr = (Array.isArray(j) ? j : (j.data || j.klines || [])).map(norm).filter(valid).sort((a, b) => a.time - b.time);
+    return arr.length ? arr : null;
+  } catch (e) { return null; } finally { clearTimeout(t); }
+}
+
+/* ---------- stream live dari server (tanpa polling ke web sumber) ---------- */
+function subscribe() { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ op: 'sub', symbol: pairOf(sym), interval: tf })); }
+function openWS() {
+  if (ws && ws.readyState < 2) return;
+  try { ws = new WebSocket(CONFIG.WS); } catch (e) { return; }
+  ws.onopen = () => { subscribe(); setStatus('live'); };
+  ws.onmessage = e => {
+    try {
+      const m = JSON.parse(e.data), s = m.symbol || m.s, i = m.interval || m.i;
+      if ((s && s !== pairOf(sym)) || (i && i !== tf) || mode === 'demo') return;
+      const k = norm(m.k || m); if (valid(k)) tick(k);
+    } catch (_) {}
+  };
+  ws.onclose = () => { ws = null; if (mode !== 'demo') { setStatus('hist'); setTimeout(openWS, 3000); } };
+}
+
+/* ---------- mode DEMO (data acak lokal, hanya supaya tampilan bisa dilihat) ---------- */
+function rng(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const isStable = () => sym === 'USDT' || sym === 'USDC';
+function demoHistory() {
+  const step = TFS[tf], now = Math.floor(Date.now() / 1000), end = now - now % step;
+  const R = rng([...sym].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) + step), sg = isStable() ? .0002 : .004;
+  let p = DEMO_BASE[sym] || 1, arr = [];
+  for (let i = 499; i >= 0; i--) {
+    const o = p, c = o * (1 + (R() - .5) * 2 * sg);
+    arr.push({ time: end - i * step, open: o, high: Math.max(o, c) * (1 + R() * sg * .6), low: Math.min(o, c) * (1 - R() * sg * .6),
+               close: c, volume: (50 + R() * 400) * (1 + Math.abs(c - o) / o / sg) });
+    p = c;
+  }
+  return arr;
+}
+function demoStart() {
+  clearInterval(demoTimer);
+  demoTimer = setInterval(() => {
+    const step = TFS[tf], now = Math.floor(Date.now() / 1000), b = now - now % step, lc = candles[candles.length - 1];
+    if (b > lc.time) tick({ time: b, open: lc.close, high: lc.close, low: lc.close, close: lc.close, volume: 0 });
+    const cur = candles[candles.length - 1], c = cur.close * (1 + (Math.random() - .5) * 2 * (isStable() ? .00005 : .0007));
+    tick({ ...cur, close: c, high: Math.max(cur.high, c), low: Math.min(cur.low, c), volume: cur.volume + Math.random() * 8 });
+  }, 1000);
+}
+
+/* ---------- muat simbol / timeframe ---------- */
+async function load() {
+  const id = ++loadId; clearInterval(demoTimer); setStatus('load');
+  const hist = await fetchHist();
+  if (id !== loadId) return;
+  candles = hist || demoHistory(); mode = hist ? 'live' : 'demo';
+  const p = prec(candles[candles.length - 1].close);
+  candle.applyOptions({ priceFormat: { type: 'price', precision: p, minMove: Math.pow(10, -p) } });
+  paint(true);
+  if (fpOn) { $('fpn').textContent = 'memuat ...'; fpLoad(); }   // ganti koin/timeframe -> footprint ikut
+  if (clOn) { clData = null; clSel = null; clVer++; clLoad(); }
+  if (domOn) { domData = null; domVer++; domLoad(); }
+  if (hist) { if (ws && ws.readyState === 1) { subscribe(); setStatus('live'); } else openWS(); }
+  else { if (ws) { try { ws.close(); } catch (_) {} } setStatus('demo'); demoStart(); }
+  loadMcap();
+}
+
+/* ---------- overlay: HTF candle 4 jam + volume profile 4 jam + volume profile 1 hari ---------- */
+const HTF = 14400, DAY = 86400;  // blok dibagi per kelipatan 4 jam / 1 hari UTC
+let showHtf = true, showVp = true, showVp1 = true, showVpUsd = true, sig = '';
+const cv = document.createElement('canvas'); cv.id = 'ov'; $('c').appendChild(cv);
+const cx = cv.getContext('2d');
+const GOLD = '232,176,74';       // warna POC (semua profile)
+const VP4 = { N: 24, frac: .8, right: false, aIn: .40, aOut: .20, aPoc: .60 };   // 4H: hijau/merah transparan
+const VP1 = { N: 32, frac: .3, right: true,  aIn: .95, aOut: .60, aPoc: 1 };     // 1D: hijau/merah pekat
+
+function htfBlocks(size) {       // gabungkan candle yang sudah dimuat jadi blok 4 jam / 1 hari (tanpa request tambahan)
+  const m = new Map();
+  for (const c of candles) {
+    const k = c.time - c.time % size; let b = m.get(k);
+    if (!b) { b = { open: c.open, high: c.high, low: c.low, close: c.close, cs: [] }; m.set(k, b); }
+    b.high = Math.max(b.high, c.high); b.low = Math.min(b.low, c.low); b.close = c.close; b.cs.push(c);
+  }
+  return [...m.values()];
+}
+function binsOf(b, N) {          // volume tiap candle disebar rata ke level harga yang disentuh high-low, dipisah beli/jual
+  const lo = b.low, step = (b.high - b.low || 1e-9) / N, bins = new Array(N).fill(0), buy = new Array(N).fill(0);
+  for (const c of b.cs) {
+    const a = Math.max(0, Math.floor((c.low - lo) / step)), z = Math.min(N - 1, Math.floor((c.high - lo) / step));
+    const r = c.high > c.low ? (c.close - c.low) / (c.high - c.low) : .5;                  // perkiraan bila server tidak kirim volume beli
+    const sh = c.buy != null && c.volume > 0 ? c.buy / c.volume : r;
+    for (let i = a; i <= z; i++) { const q = c.volume / (z - a + 1); bins[i] += q; buy[i] += q * sh; }
+  }
+  return { bins, buy, step, lo };
+}
+// Format angka $ ringkas untuk label kolom VP: $1.2B / $1.2M / $850K / $420
+const fU = v => v >= 1e9 ? '$' + (v / 1e9).toFixed(1) + 'B' : v >= 1e6 ? '$' + (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? '$' + Math.round(v / 1e3) + 'K' : '$' + Math.round(v);
+// Tulis teks di dalam segmen [x0, x0+w] hanya kalau muat (zoom in = makin banyak yang muat).
+function vpLabel(txt, x0, w, yt, hh, color) {
+  if (!showVpUsd || hh < 7) return;
+  cx.font = `${Math.min(10, Math.floor(hh - 1))}px system-ui, sans-serif`;
+  if (cx.measureText(txt).width + 4 > w) return;
+  cx.fillStyle = color; cx.textAlign = 'left'; cx.textBaseline = 'middle';
+  cx.fillText(txt, x0 + 2, yt + hh / 2 + .5);
+}
+function vp(b, L, R, y, o) {     // satu volume profile: hijau = beli (bid), merah = jual (ask), POC emas
+  const { bins, buy, step, lo } = binsOf(b, o.N), mx = Math.max(...bins);
+  if (!(mx > 0)) return;
+  const tot = bins.reduce((u, v) => u + v, 0), poc = bins.indexOf(mx);
+  let i0 = poc, i1 = poc, acc = mx;                                                         // value area 70% dari POC
+  while (acc < tot * .7 && (i0 > 0 || i1 < bins.length - 1)) {
+    const d = i0 > 0 ? bins[i0 - 1] : -1, u = i1 < bins.length - 1 ? bins[i1 + 1] : -1;
+    if (u >= d) acc += bins[++i1]; else acc += bins[--i0];
+  }
+  const maxW = (R - L) * o.frac;
+  bins.forEach((v, i) => {
+    const yt = y(lo + (i + 1) * step), yb = y(lo + i * step); if (yt == null || yb == null) return;
+    const len = v / mx * maxW, gl = v > 0 ? len * buy[i] / v : 0, hh = Math.max(1, yb - yt - 1);
+    const mid = lo + (i + .5) * step, uBuy = buy[i] * mid, uSell = (v - buy[i]) * mid;    // nilai $ = volume x harga tengah level (perkiraan)
+    const xg = o.right ? R - gl : L, xr = o.right ? R - len : L + gl;                       // tepi kiri segmen hijau / merah
+    if (i === poc) {
+      cx.fillStyle = `rgba(${GOLD},${o.aPoc})`; cx.fillRect(o.right ? R - len : L, yt, len, hh);
+      vpLabel(`${fU(uBuy)} | ${fU(uSell)}`, o.right ? R - len : L, len, yt, hh, '#0b0e11');   // POC: buy | sell dalam 1 bar emas
+      return;
+    }
+    const al = (i >= i0 && i <= i1) ? o.aIn : o.aOut;                                       // di luar value area lebih pudar
+    cx.fillStyle = `rgba(46,189,133,${al})`; cx.fillRect(xg, yt, gl, hh);
+    cx.fillStyle = `rgba(240,97,109,${al})`; cx.fillRect(xr, yt, len - gl, hh);
+    vpLabel(fU(uBuy), xg, gl, yt, hh, 'rgba(255,255,255,.92)');                             // $ BUY di segmen hijau
+    vpLabel(fU(uSell), xr, len - gl, yt, hh, 'rgba(255,255,255,.92)');                      // $ SELL di segmen merah
+  });
+  const yp = y(lo + (poc + .5) * step);
+  if (yp != null) { cx.strokeStyle = `rgba(${GOLD},.9)`; cx.lineWidth = 1; cx.setLineDash([4, 3]); cx.beginPath(); cx.moveTo(L, yp); cx.lineTo(R, yp); cx.stroke(); cx.setLineDash([]); }
+}
+/* ---------- Cluster footprint di dalam chart: tiap candle jadi sel SELL x BUY per level harga ---------- */
+// Data dari server (dashser.py -> /api/footprint_hist). Warna sel: hijau = BUY dominan, merah = SELL dominan,
+// makin pekat makin besar volumenya; kotak emas = POC candle. Baris bawah: Delta / Volume / Delta kumulatif.
+// Angka di dalam sel hanya tampil kalau muat -> zoom in (tombol H+/V+ di panel kontrol).
+let clOn = false, clData = null, clVer = 0, clErr = '', clTimer = null, clReq = 0, clSel = null;
+const fQ = v => v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toFixed(3);
+const fS = v => (v > 0 ? '+' : v < 0 ? '-' : '') + fQ(Math.abs(v));
+async function clLoad() {
+  if (!clOn) return;
+  const id = ++clReq, ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 45000);
+  try {
+    const r = await fetch(CONFIG.HTTP + CONFIG.FPHIST(pairOf(sym), Math.round(TFS[tf] / 60)), { signal: ctl.signal });
+    const j = await r.json();
+    if (id !== clReq) return;
+    if (!r.ok || j.error) throw new Error(j.error || 'HTTP ' + r.status);
+    clData = j; clErr = ''; clVer++;
+    if (fpOn) fpFromHist();
+  } catch (e) {
+    if (id === clReq) { clErr = e.name === 'AbortError' ? 'timeout' : e.message; clVer++; }
+  } finally { clearTimeout(t); }
+}
+function clToggle(v) {
+  clOn = v; clearInterval(clTimer); clData = null; clSel = null; clErr = ''; clVer++; sig = '';
+  if (v) { clLoad(); clTimer = setInterval(clLoad, 5000); }
+}
+function fpPopRender(c) {                                     // isi tabel SELL|HARGA|BUY di dalam popup
+  const dec = clData.dec, pocFix = Number(c.poc).toFixed(dec);
+  const fpr = p => Number(p).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  const rows = c.lv.slice().sort((a, b) => b[0] - a[0]).map(([p, s, b]) => {
+    const isPoc = p.toFixed(dec) === pocFix;
+    return `<div class="r${isPoc ? ' poc' : ''}"><span class="s">${fQ(s)}</span><span class="p">${fpr(p)}${isPoc ? ' <i style="color:#f0b90b;font-style:normal">●</i>' : ''}</span><span class="b">${fQ(b)}</span></div>`;
+  }).join('');
+  $('fpPop').innerHTML = `<div class="hd"><span>${new Date(c.t * 1000).toTimeString().slice(0, 5)} · ${(c.n || 0).toLocaleString('en-US')} Tx</span><span class="x" data-act="close-pop">✕</span></div>` +
+    `<div class="rows">${rows}</div>` +
+    (() => {
+      const inTot = (c.vol + c.delta) / 2, outTot = (c.vol - c.delta) / 2;   // In = total market buy, Out = total market sell
+      const dCol = c.delta >= 0 ? '#0ecb81' : '#f6465d', dSg = c.delta >= 0 ? '+' : '';
+      return `<div class="tail">
+        <div class="tr"><span>Vol</span><span>${fQ(c.vol)}</span></div>
+        <div class="tr"><span>In :</span><span style="color:#0ecb81">${fQ(inTot)}</span></div>
+        <div class="tr"><span>Out :</span><span style="color:#f6465d">${fQ(outTot)}</span></div>
+        <div class="tr"><span>Net :</span><span style="color:${dCol}">${dSg}${fQ(c.delta)}</span></div>
+      </div>`;
+    })();
+}
+function showFpPopup(c, clickX) {                             // posisikan popup nempel tepat di atas candle yg disentuh
+  fpPopRender(c);
+  const pop = $('fpPop'); pop.hidden = false;
+  const topY = candle.priceToCoordinate(c.h);
+  requestAnimationFrame(() => {
+    const wrapW = $('c').clientWidth, pw = pop.offsetWidth, ph = pop.offsetHeight;
+    let left = (clickX ?? wrapW / 2) - pw / 2; left = Math.max(4, Math.min(left, wrapW - pw - 4));
+    let top = (topY ?? 60) - ph - 10; if (top < 4) top = (topY ?? 60) + 14;   // kalau mepet tepi atas, taruh di bawah titik tap
+    pop.style.left = left + 'px'; pop.style.top = top + 'px';
+  });
+}
+$('fpPop').addEventListener('click', e => { if (e.target.closest('[data-act="close-pop"]')) $('fpPop').hidden = true; });
+chart.subscribeClick(p => {                                   // ketuk candle -> panel FP + popup menampilkan candle itu
+  if (toolMode) {                                              // sedang mode gambar (Garis/Fib/Note) -> tangkap klik di sini
+    if (!p.time || !p.point) return;
+    const price = candle.coordinateToPrice(p.point.y);
+    if (price == null) return;
+    toolPts.push({ time: p.time, price });
+    if (toolMode === 'note') {
+      const text = prompt('Isi catatan:');
+      if (text && text.trim()) addDrawing({ type: 'note', p1: toolPts[0], text: text.trim().slice(0, 200) });
+      toolMode = null; toolPts = []; syncToolBtns(); sig = '';
+      return;
+    }
+    if (toolPts.length === 2) {
+      addDrawing({ type: toolMode, p1: toolPts[0], p2: toolPts[1] });
+      toolMode = null; toolPts = []; syncToolBtns();
+    }
+    sig = '';
+    return;
+  }
+  if (!clOn || !clData) return;
+  if (!p.time) { $('fpPop').hidden = true; return; }
+  const c = clData.candles.find(k => k.t === p.time);
+  if (!c) { $('fpPop').hidden = true; return; }
+  const tutupLagi = clSel === p.time && !$('fpPop').hidden;    // ketuk candle yg sama lagi = toggle tutup
+  clSel = p.time; clVer++; if (fpOn) fpFromHist();
+  if (tutupLagi) { $('fpPop').hidden = true; return; }
+  showFpPopup(c, p.point ? p.point.x : null);
+});
+function clStatus(w) {                                        // pesan status di atas chart
+  if (!clOn) return;
+  const msg = clErr ? 'cluster gagal: ' + clErr : !clData ? 'cluster: memuat histori Tx ...'
+    : !clData.candles.length ? 'cluster: belum ada transaksi' : clData.truncated ? 'cluster PARSIAL: histori Tx dibatasi' : '';
+  if (!msg) return;
+  cx.font = '10px system-ui, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  cx.fillStyle = clErr ? '#f6465d' : '#f0b90b'; cx.fillText(msg, w / 2, 14);
+}
+function drawCluster(x, y, sp, w, ph) {
+  const D = clData, step = D.step, cw = Math.max(2, sp * .94);
+  let mx = 0; D.candles.forEach(c => c.lv.forEach(l => { mx = Math.max(mx, l[1] + l[2]); }));
+  if (!(mx > 0)) return;
+  let cum = 0;
+  cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  D.candles.forEach(c => {
+    cum += c.delta;
+    const xc = x(c.t); if (xc == null || xc + cw / 2 < 0 || xc - cw / 2 > w) return;
+    const L = xc - cw / 2;
+    c.lv.forEach(([p, s, b]) => {
+      const yt = y(p + step), yb = y(p); if (yt == null || yb == null) return;
+      const h = Math.max(1, yb - yt - 1), a = .12 + .55 * (s + b) / mx;
+      cx.fillStyle = b >= s ? `rgba(14,203,129,${a})` : `rgba(246,70,93,${a})`; cx.fillRect(L, yt, cw, h);
+      if (p === c.poc) { cx.strokeStyle = '#f0b90b'; cx.lineWidth = 1; cx.strokeRect(L + .5, yt + .5, cw - 1, Math.max(1, h - 1)); }
+      if (h >= 8 && cw >= 30) {
+        const t = `${fQ(s)} x ${fQ(b)}`;                      // kiri = SELL (market sell), kanan = BUY (market buy)
+        cx.font = `${Math.min(10, Math.floor(h - 1))}px system-ui, sans-serif`;
+        if (cx.measureText(t).width + 2 <= cw) { cx.fillStyle = 'rgba(255,255,255,.93)'; cx.fillText(t, xc, yt + h / 2 + .5); }
+      }
+    });
+    if (c.t === clSel) {                                      // candle yang dipilih
+      const yt = y(c.h + step), yb = y(c.l);
+      if (yt != null && yb != null) { cx.strokeStyle = 'rgba(255,255,255,.7)'; cx.lineWidth = 1; cx.strokeRect(L - 1.5, yt, cw + 3, yb - yt); }
+    }
+    if (ph > 120) [[c.delta, 1], [c.vol, 0], [cum, 1]].forEach(([v, sg], i) => {   // Delta / Volume / Delta kumulatif
+      const ry = ph - 34 + i * 11;
+      cx.fillStyle = sg ? (v >= 0 ? 'rgba(14,203,129,.6)' : 'rgba(246,70,93,.6)') : 'rgba(132,142,156,.4)';
+      cx.fillRect(L, ry, cw, 10);
+      if (cw >= 24) { cx.font = '8px system-ui, sans-serif'; const t = sg ? fS(v) : fQ(v); if (cx.measureText(t).width + 2 <= cw) { cx.fillStyle = '#fff'; cx.fillText(t, xc, ry + 5.5); } }
+    });
+  });
+}
+function fpFromHist() {                                       // panel FP (tabel) membaca candle terpilih dari data cluster
+  if (!clData || !clData.candles.length) return;
+  const cs = clData.candles, c = cs.find(k => k.t === clSel) || cs[cs.length - 1], fd = {};
+  c.lv.forEach(([p, s, b]) => { fd[p.toFixed(clData.dec)] = { market_buy: b, market_sell: s }; });
+  fpRender({ timeframe: clData.timeframe, step: clData.step, trades: c.n, truncated: false,
+    label: `candle ${clData.timeframe} ${new Date(c.t * 1000).toTimeString().slice(0, 5)}${c === cs[cs.length - 1] ? ' (berjalan)' : ''}`,
+    metrics: { total_volume: c.vol, net_delta: c.delta, delta_percentage: c.vol ? +(c.delta / c.vol * 100).toFixed(2) : 0, poc: c.poc }, footprint_data: fd });
+}
+
+/* ---------- DOM / order book di sisi kanan chart (sejajar sumbu harga, ikut zoom & geser) ---------- */
+// Bar menempel di tepi kanan area chart dan tumbuh ke kiri: hijau = bid (limit buy, di bawah harga),
+// merah = ask (limit sell, di atas harga). Angka = jumlah koin di level itu; level digabung otomatis
+// sesuai skala vertikal (zoom in = level makin rinci). 3 dinding terbesar tiap sisi lebih terang.
+// Data dari dashser.py (/api/depth, 500 level per sisi), diperbarui tiap 2 detik selama DOM menyala.
+let domOn = false, domData = null, domVer = 0, domErr = '', domTimer = null, domReq = 0;
+const DOM_STEPS = [0.0001, 0.0002, 0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
+async function domLoad() {
+  if (!domOn) return;
+  const id = ++domReq, ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);
+  try {
+    const r = await fetch(CONFIG.HTTP + CONFIG.DEPTH(pairOf(sym)), { signal: ctl.signal });
+    const j = await r.json();
+    if (id !== domReq) return;
+    if (!r.ok || j.error) throw new Error(j.error || 'HTTP ' + r.status);
+    domData = j; domErr = ''; domVer++;
+  } catch (e) { if (id === domReq) { domErr = e.name === 'AbortError' ? 'timeout' : e.message; domVer++; } }
+  finally { clearTimeout(t); }
+}
+function domToggle(v) {
+  domOn = v; clearInterval(domTimer); domData = null; domErr = ''; domVer++; sig = '';
+  if (v) { domLoad(); domTimer = setInterval(domLoad, 2000); }
+}
+function domStatus(w) {
+  if (!domOn || (domData && !domErr)) return;
+  cx.font = '10px system-ui, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  cx.fillStyle = domErr ? '#f6465d' : '#f0b90b'; cx.fillText(domErr ? 'DOM gagal: ' + domErr : 'DOM: memuat ...', w / 2, 28);
+}
+function drawDom(y, w, ph) {
+  const D = domData; if (!D.bids.length || !D.asks.length) return;
+  const mid = (D.bids[0][0] + D.asks[0][0]) / 2, y1 = y(mid), y2 = y(mid * 1.001);
+  if (y1 == null || y2 == null || y1 === y2) return;
+  let pw = 56; try { pw = psc().width(); } catch (e) {}
+  const R = w - pw - 2, maxBar = Math.min(R * .3, 170), pxPer = Math.abs(y1 - y2) / (mid * .001);
+  const bin = DOM_STEPS.find(v => v * pxPer >= 9) || DOM_STEPS[DOM_STEPS.length - 1];   // level digabung supaya tiap baris >= 9px
+  const group = arr => { const m = new Map(); for (const [p, q] of arr) { const k = Math.floor(p / bin + 1e-9); m.set(k, (m.get(k) || 0) + q); } return m; };
+  const side = (m, col, colHi) => {
+    const cells = [];
+    m.forEach((q, k) => { const yt = y((k + 1) * bin), yb = y(k * bin); if (yt != null && yb != null && yb > -20 && yt < ph + 20) cells.push([q, yt, yb]); });
+    const top = new Set(cells.slice().sort((a, b) => b[0] - a[0]).slice(0, 3).map(c => c[0]));      // 3 dinding terbesar
+    return { cells, col, colHi, top };
+  };
+  const sides = [side(group(D.bids), 'rgba(14,203,129,.32)', 'rgba(14,203,129,.62)'), side(group(D.asks), 'rgba(246,70,93,.32)', 'rgba(246,70,93,.62)')];
+  let mx = 0; sides.forEach(sd => sd.cells.forEach(c => { mx = Math.max(mx, c[0]); }));
+  if (!(mx > 0)) return;
+  cx.textAlign = 'right'; cx.textBaseline = 'middle';
+  sides.forEach(sd => sd.cells.forEach(([q, yt, yb]) => {
+    const h = Math.max(1, yb - yt - 1), len = Math.max(2, q / mx * maxBar);
+    cx.fillStyle = sd.top.has(q) ? sd.colHi : sd.col; cx.fillRect(R - len, yt, len, h);
+    if (h >= 8) { cx.font = `${Math.min(10, Math.floor(h - 1))}px system-ui, sans-serif`; cx.fillStyle = 'rgba(255,255,255,.9)'; cx.fillText(fQ(q), R - 3, yt + h / 2 + .5); }
+  }));
+}
+
+function drawTools(x, y, w, ph) {                             // Garis tren / Fibonacci / Note tersimpan per simbol
+  const list = drawings[sym] || [];
+  if (!list.length) return;
+  cx.save(); cx.beginPath(); cx.rect(0, 0, w, ph); cx.clip();
+  const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+  list.forEach(d => {
+    if (d.type === 'line') {
+      const x1 = x(d.p1.time), y1 = y(d.p1.price), x2 = x(d.p2.time), y2 = y(d.p2.price);
+      if ([x1, y1, x2, y2].some(v => v == null)) return;
+      cx.strokeStyle = '#f0b90b'; cx.lineWidth = 1.5;
+      cx.beginPath(); cx.moveTo(x1, y1); cx.lineTo(x2, y2); cx.stroke();
+    } else if (d.type === 'fib') {
+      const x1 = x(d.p1.time), x2 = x(d.p2.time);
+      if (x1 == null || x2 == null) return;
+      const L = Math.min(x1, x2), R = Math.max(x1, x2), hi = Math.max(d.p1.price, d.p2.price), lo = Math.min(d.p1.price, d.p2.price);
+      FIB.forEach(lv => {
+        const price = hi - (hi - lo) * lv, yy = y(price); if (yy == null) return;
+        cx.strokeStyle = 'rgba(157,107,255,.75)'; cx.setLineDash([4, 3]); cx.lineWidth = 1;
+        cx.beginPath(); cx.moveTo(L, yy); cx.lineTo(R, yy); cx.stroke(); cx.setLineDash([]);
+        const txt = lv.toFixed(3) + ' (' + fp(price) + ')';
+        cx.font = '9px system-ui, sans-serif'; cx.textAlign = 'left'; cx.textBaseline = 'bottom';
+        cx.fillStyle = '#9d6bff'; cx.fillText(txt, R + cx.measureText(txt).width + 6 > w ? L + 3 : R + 3, yy - 1);
+      });
+    } else if (d.type === 'note') {
+      const xx = x(d.p1.time), yy = y(d.p1.price);
+      if (xx == null || yy == null) return;
+      cx.fillStyle = '#f0b90b'; cx.beginPath(); cx.arc(xx, yy, 3, 0, Math.PI * 2); cx.fill();
+      cx.font = '10px system-ui, sans-serif'; cx.textAlign = 'left'; cx.textBaseline = 'middle';
+      const txt = d.text.length > 28 ? d.text.slice(0, 28) + '\u2026' : d.text, tw = cx.measureText(txt).width;
+      cx.fillStyle = 'rgba(24,26,32,.88)'; cx.fillRect(xx + 6, yy - 8, tw + 8, 16);
+      cx.strokeStyle = 'rgba(240,185,11,.5)'; cx.lineWidth = 1; cx.strokeRect(xx + 6.5, yy - 7.5, tw + 7, 15);
+      cx.fillStyle = '#eaecef'; cx.fillText(txt, xx + 10, yy);
+    }
+  });
+  cx.restore();
+}
+function overlay() {
+  const w = $('c').clientWidth, h = $('c').clientHeight, dpr = window.devicePixelRatio || 1, n = candles.length;
+  let ph = h; try { ph = chart.panes()[0].getHeight(); } catch (e) {}
+  const ts = chart.timeScale(), a4 = TFS[tf] < HTF, a1 = TFS[tf] < DAY;
+  const useCl = clOn && clData && clData.candles.length > 0, useDom = domOn && domData && !domErr;
+  const myDraw = drawings[sym] || [];
+  const hasDraw = myDraw.length > 0 || (toolMode && toolPts.length);
+  const active = n > 1 && (useCl || useDom || (a4 && (showHtf || showVp)) || (a1 && showVp1));
+  const probe = n ? [candle.priceToCoordinate(candles[n - 1].close), ts.timeToCoordinate(candles[n - 1].time), ts.timeToCoordinate(candles[0].time)] : [];
+  const s = [w, h, ph, n, n ? candles[n - 1].close : 0, n ? candles[n - 1].volume : 0, active, showHtf, showVp, showVp1, showVpUsd, clOn, clVer, clErr, domOn, domVer, domErr, hasDraw, drawVer, toolMode, toolPts.length, ...probe, n ? candle.priceToCoordinate(0) : 0].join('|');
+  if (s === sig) return; sig = s;
+  $('tHtf').style.opacity = $('tVp').style.opacity = a4 ? 1 : .4; $('tVp1d').style.opacity = a1 ? 1 : .4; $('tVpUsd').style.opacity = (a4 || a1) ? 1 : .4;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.width = w + 'px'; cv.style.height = h + 'px'; }
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, w, h);
+  clStatus(w); domStatus(w);
+  const y0 = p => candle.priceToCoordinate(p), x0 = t => ts.timeToCoordinate(t);
+  if (hasDraw && n) drawTools(x0, y0, w, ph);
+  if (!active) return;
+  const y = p => candle.priceToCoordinate(p), x = t => ts.timeToCoordinate(t);
+  const sp = x(candles[n - 1].time) - x(candles[n - 2].time);
+  if (!Number.isFinite(sp)) return;
+  const span = b => {
+    const a = x(b.cs[0].time), z = x(b.cs[b.cs.length - 1].time);
+    if (a == null || z == null) return null;
+    const L = a - sp / 2, R = z + sp / 2;
+    return (R < 0 || L > w) ? null : [L, R];
+  };
+  cx.save(); cx.beginPath(); cx.rect(0, 0, w, ph); cx.clip();
+  if (a1 && showVp1) for (const b of htfBlocks(DAY)) { const r = span(b); if (r && r[1] - r[0] > 28) vp(b, r[0], r[1], y, VP1); }
+  if (a4) for (const b of htfBlocks(HTF)) {
+    const r = span(b); if (!r) continue;
+    const [L, R] = r;
+    if (showHtf) {
+      const col = b.close >= b.open ? '46,189,133' : '240,97,109';
+      const yh = y(b.high), yl = y(b.low), yo = y(b.open), yc = y(b.close);
+      if (![yh, yl, yo, yc].some(v => v == null)) {
+        cx.fillStyle = `rgba(${col},.10)`; cx.fillRect(L, Math.min(yo, yc), R - L, Math.abs(yc - yo) || 1);
+        cx.strokeStyle = `rgba(${col},.55)`; cx.lineWidth = 1; cx.strokeRect(L + .5, yh, R - L - 1, yl - yh);
+      }
+    }
+    if (showVp && R - L > 28) vp(b, L, R, y, VP4);
+  }
+  if (useCl) drawCluster(x, y, sp, w, ph);
+  if (useDom) drawDom(y, w, ph);
+  cx.restore();
+}
+/* ---------- kontrol gerak & zoom: geser kiri-kanan / atas-bawah, zoom horizontal & vertikal ---------- */
+function psc() { return candle.priceScale(); }              // skala harga panel 0 (candle + EMA)
+function hZoom(f) {                                          // f < 1 = zoom in, f > 1 = zoom out (pusat = tengah layar)
+  const ts = chart.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) return;
+  const c = (r.from + r.to) / 2, h = (r.to - r.from) / 2 * f;
+  ts.setVisibleLogicalRange({ from: c - h, to: c + h });
+}
+function hMove(dir) {                                        // dir -1 = ke kiri (histori), +1 = ke kanan (terbaru)
+  const ts = chart.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) return;
+  const d = (r.to - r.from) * .2 * dir;
+  ts.setVisibleLogicalRange({ from: r.from + d, to: r.to + d });
+}
+function vRange() { const p = psc(); p.applyOptions({ autoScale: false }); return p.getVisibleRange ? p.getVisibleRange() : null; }
+function vZoom(f) {                                          // zoom harga (bin VP jadi lebih tinggi -> angka $ muncul)
+  const r = vRange(); if (!r) return;
+  const c = (r.from + r.to) / 2, h = (r.to - r.from) / 2 * f;
+  psc().setVisibleRange({ from: c - h, to: c + h });
+}
+function vMove(dir) {                                        // dir +1 = naik (harga lebih tinggi), -1 = turun
+  const r = vRange(); if (!r) return;
+  const d = (r.to - r.from) * .15 * dir;
+  psc().setVisibleRange({ from: r.from + d, to: r.to + d });
+}
+function resetView() { psc().applyOptions({ autoScale: true }); chart.timeScale().fitContent(); }
+function toggleAuto() { const p = psc(); p.applyOptions({ autoScale: !p.options().autoScale }); }
+
+const vOK = typeof psc().setVisibleRange === 'function';
+const pad = document.createElement('div'); pad.id = 'pad';
+const PADBTN = [   // [id, label, judul, aksi, bisa ditahan?]
+  ['pHp', 'H+', 'Zoom in horizontal', () => hZoom(.8), 1], ['pHm', 'H\u2212', 'Zoom out horizontal', () => hZoom(1.25), 1], ['pRs', '\u27F2', 'Reset: skala otomatis + muat semua', resetView, 0],
+  ['pVp', 'V+', 'Zoom in vertikal (harga)', () => vZoom(.8), 1], ['pVm', 'V\u2212', 'Zoom out vertikal (harga)', () => vZoom(1.25), 1], ['pA', 'A', 'Skala harga otomatis (nyala = ikut harga, mati = bebas geser atas-bawah)', toggleAuto, 0],
+  ['pL', '\u25C0', 'Geser ke kiri (histori)', () => hMove(-1), 1], ['pU', '\u25B2', 'Geser ke atas', () => vMove(1), 1], ['pR', '\u25B6', 'Geser ke kanan (terbaru)', () => hMove(1), 1],
+  ['', '', '', null, 0], ['pD', '\u25BC', 'Geser ke bawah', () => vMove(-1), 1], ['', '', '', null, 0],
+];
+pad.innerHTML = '<button id="pT" title="Kontrol gerak &amp; zoom">\u2725</button><div class="pg" id="pg" hidden></div>';
+$('c').appendChild(pad);
+PADBTN.forEach(([id, lab, tip, fn, hold]) => {
+  const b = document.createElement(id ? 'button' : 'span'); if (!id) { $('pg').appendChild(b); return; }
+  b.id = id; b.textContent = lab; b.title = tip;
+  if (!vOK && /^p(Vp|Vm|U|D)$/.test(id)) b.classList.add('off');
+  if (hold) {                                                // tahan tombol = gerak/zoom terus menerus
+    let t1, t2; const stop = () => { clearTimeout(t1); clearInterval(t2); };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); fn(); t1 = setTimeout(() => { t2 = setInterval(fn, 90); }, 350); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+  } else b.addEventListener('click', fn);
+  $('pg').appendChild(b);
+});
+$('pT').addEventListener('click', () => { $('pg').hidden = !$('pg').hidden; $('pT').classList.toggle('on', !$('pg').hidden); });
+function syncPad() { $('pA').classList.toggle('on', !!psc().options().autoScale); }   // tombol A mengikuti status skala harga
+
+(function loop() { overlay(); syncPad(); requestAnimationFrame(loop); })();
+[['tHtf', v => showHtf = v], ['tVp', v => showVp = v], ['tVp1d', v => showVp1 = v], ['tVpUsd', v => showVpUsd = v],
+  ['tFp', v => fpToggle(v)],
+  ['tCl', v => clToggle(v)],
+  ['tDom', v => domToggle(v)],
+  ['tEma', v => { emaS.forEach(sr => sr.applyOptions({ visible: v }));
+                  document.querySelectorAll('.leg .e1,.leg .e2,.leg .e3').forEach(el => el.style.display = v ? '' : 'none'); }]].forEach(([id, set]) => {
+  const b = $(id); b.onclick = () => { b.classList.toggle('on'); set(b.classList.contains('on')); sig = ''; };
+});
+
+/* ---------- Footprint / order flow: tabel SELL | HARGA | BUY candle yang sedang berjalan ---------- */
+// Data dihitung server (dashser.py -> /api/footprint, dari aggTrades Binance). Chart hanya memanggil
+// server kita sendiri tiap 5 detik selama panel FP terbuka (server menyimpan cache 4 detik).
+let fpOn = false, fpTimer = null, fpReq = 0;
+const fq = v => v == null ? '-' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 3 });
+function fpRender(j) {
+  const m = j.metrics, rows = Object.entries(j.footprint_data || {});          // sudah urut harga turun dari server
+  const dec = rows.length ? (rows[0][0].split('.')[1] || '').length : 0;
+  const fpr = p => Number(p).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  const sg = v => (v > 0 ? '+' : '') + fq(v), warna = v => v >= 0 ? 'var(--up)' : 'var(--dn)';
+  $('fpV').textContent = fq(m.total_volume);
+  $('fpD').textContent = sg(m.net_delta); $('fpD').style.color = warna(m.net_delta);
+  $('fpP').textContent = (m.delta_percentage > 0 ? '+' : '') + m.delta_percentage + '%'; $('fpP').style.color = warna(m.delta_percentage);
+  $('fpC').textContent = m.poc == null ? '-' : fpr(m.poc); $('fpC').style.color = '#f0b90b';
+  $('fpn').textContent = `${j.label || 'candle ' + j.timeframe + ' berjalan'} | ${(j.trades || 0).toLocaleString('en-US')} Tx | step ${j.step || '-'}` +
+    (j.truncated ? ' | PARSIAL: dibatasi 12.000 Tx, Tx terbaru bisa belum masuk' : '') + (rows.length ? '' : ' | belum ada transaksi');
+  let mx = 0; rows.forEach(([, c]) => { mx = Math.max(mx, c.market_buy + c.market_sell); });
+  const pocKey = m.poc == null ? null : Number(m.poc).toFixed(dec);
+  const w = v => mx ? Math.max(v / mx * 100, 15) : 0;                          // lebar bar proporsional (min 15% supaya angka muat)
+  const body = $('fpb'), sc = body.scrollTop;
+  body.innerHTML = rows.map(([p, c]) =>
+    `<div class="fpr${p === pocKey ? ' poc' : ''}"><div class="s" style="width:${w(c.market_sell)}%">${c.market_sell.toFixed(3)}</div>` +
+    `<div class="p">${fpr(p)}${p === pocKey ? '<i>POC</i>' : ''}</div><div class="b" style="width:${w(c.market_buy)}%">${c.market_buy.toFixed(3)}</div></div>`).join('');
+  body.scrollTop = sc;
+}
+async function fpLoad() {
+  if (!fpOn) return;
+  if (clOn) { fpFromHist(); return; }                          // mode cluster: panel ikut data cluster (tanpa request ganda)
+  const id = ++fpReq, ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const r = await fetch(CONFIG.HTTP + CONFIG.FOOTPRINT(pairOf(sym), Math.round(TFS[tf] / 60)), { signal: ctl.signal });
+    const j = await r.json();
+    if (id !== fpReq) return;
+    if (!r.ok || j.error) throw new Error(j.error || 'HTTP ' + r.status);
+    fpRender(j);
+  } catch (e) {
+    if (id === fpReq) $('fpn').textContent = 'footprint gagal: ' + (e.name === 'AbortError' ? 'timeout' : e.message);
+  } finally { clearTimeout(t); }
+}
+function fpToggle(v) {
+  fpOn = v; $('fp').hidden = !v; clearInterval(fpTimer);
+  if (v) { $('fpn').textContent = 'memuat ...'; fpLoad(); fpTimer = setInterval(fpLoad, 5000); }
+}
+
+/* ---------- kontrol ---------- */
+function renderChips() {
+  $('chips').innerHTML = '';
+  SYMBOLS.forEach(s => {
+    const o = document.createElement('option'); o.value = s; o.textContent = s; if (s === sym) o.selected = true;
+    $('chips').appendChild(o);
+  });
+}
+$('chips').onchange = e => { sym = e.target.value; load(); };
+
+Object.keys(TFS).forEach(t => {
+  const b = document.createElement('button'); b.className = 'tf' + (t === tf ? ' on' : ''); b.textContent = t;
+  b.onclick = () => { tf = t; document.querySelectorAll('.tf').forEach(x => x.classList.toggle('on', x === b)); load(); };
+  $('tfs').appendChild(b);
+});
+
+// Ambil daftar simbol dari chart_server.py (top 250 CoinGecko x Binance USDT); kalau gagal
+// (server mati/offline), tetap jalan pakai SYMBOLS_FALLBACK supaya chart.html tidak buntu.
+async function initSymbols() {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 5000);
+  try {
+    const r = await fetch(CONFIG.HTTP + CONFIG.SYMBOLS, { signal: ctl.signal });
+    const j = await r.json();
+    if (Array.isArray(j.symbols) && j.symbols.length) SYMBOLS = j.symbols.map(x => x.symbol);
+  } catch (e) { /* pakai fallback */ } finally { clearTimeout(t); }
+  if (!SYMBOLS.includes(sym)) sym = SYMBOLS[0];
+  renderChips();
+  load();
+}
+initSymbols();
+</script>
+</body>
+</html>

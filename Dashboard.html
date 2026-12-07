@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Asset Dashboard</title>
+<style>
+  /* ── Tema dark ala CoinGecko: navy-black bg, aksen hijau/merah khas CG ── */
+  :root {
+    --bg: #0d1116; --bg-alt: #11151b; --card-bg: #151a21; --border: #232a33;
+    --text: #e8edf2; --text-dim: #8a94a3; --text-faint: #5b6472;
+    --green: #16c784; --red: #ea3943; --accent: #8dc63f; --blue: #4d9feb;
+    --flare: #f3a218; /* gabungan gold Binance (#f0b90b) + oranye BTC (#f7931a), 1 identitas warna */
+    --log-bg: #090c10;
+    --c1: #00e5ff; --c2: #8b5cf6; --c3: #ff3355;
+    --ai-grad: linear-gradient(120deg, var(--c1), var(--c2), var(--c3), var(--c2), var(--c1));
+    /* Tema kartu "onyx black + graphite grey": gradasi vertikal onyx hitam
+       pekat di ATAS -> graphite abu-abu terang di BAWAH, + 1 sapuan kilau
+       perak statis di pojok kiri-atas (tanpa animasi/warna bergerak). */
+    --card-light: #5c5e63; --card-mid: #3a3b3f;
+    --card-dark: #17181a; --card-deep: #070708;
+    --card-shine: rgba(255, 255, 255, 0.12);
+    --card-border: #4a4c52;
+    color-scheme: dark;
+  }
+  @keyframes flow { 0% { background-position: 0% 50%; } 100% { background-position: 300% 50%; } }
+  .accent-flow {
+    background-image: var(--ai-grad); background-size: 300% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: flow 6s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) { .accent-flow { animation: none; } }
+  /* Ralat: nggak jadi gradient, cukup 1 warna statis kuning Binance saja --
+     dipakai di OHLC dan nilai bid/ask. Poc = oranye Bitcoin, label bid/ask
+     = hijau/merah (nilainya tetap kuning Binance). */
+  .accent-gold { color: #f0b90b; }
+  .accent-btc  { color: #f7931a; }
+  .lbl-bid     { color: var(--green); }
+  .lbl-ask     { color: var(--red); }
+  /* Warna harga: hijau kalau naik dari tick sebelumnya, merah kalau turun */
+  .price-up { color: var(--green); font-weight: bold; }
+  .price-down { color: var(--red); font-weight: bold; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: "SF Mono", "Consolas", "Menlo", monospace;
+    height: 100%;
+  }
+  body {
+    display: flex; flex-direction: column; height: 100dvh;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  /* Iframe chart di atas sudah dihapus -- #scrollArea sekarang isi penuh tinggi body. */
+  #scrollArea { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+
+  header {
+    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20;
+    background: var(--bg-alt); border-bottom: 1px solid var(--border);
+    padding: 6px 8px;
+  }
+  .brand { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .brand-left { display: flex; align-items: center; gap: 8px; }
+  .logo-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .brand-title { font-weight: bold; font-size: 14px; letter-spacing: 0.3px; }
+  .brand-sub { color: var(--text-faint); font-size: 10px; }
+
+  .conn-info { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--text-dim); }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 999px;
+    padding: 3px 10px;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; }
+  .dot.ok { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .dot.bad { background: var(--red); box-shadow: 0 0 6px var(--red); }
+  .dot.wait { background: #d2a53c; box-shadow: 0 0 6px #d2a53c; }
+  .mono-accent { color: var(--blue); }
+  #clock { color: var(--text-faint); }
+
+  #log-panel { border-bottom: 1px solid var(--border); background: var(--log-bg); }
+  #log-toggle {
+    width: 100%; text-align: left; background: none; border: none; color: var(--text-dim);
+    font-family: inherit; font-size: 11px; padding: 6px 14px; cursor: pointer;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  #log-toggle:hover { color: var(--text); }
+  #log-body {
+    max-height: 140px; overflow-y: auto; padding: 0 14px 8px; font-size: 10.5px;
+    color: var(--text-faint); display: none;
+  }
+  #log-body.open { display: block; }
+  #log-body div { padding: 1px 0; border-bottom: 1px dotted #1a2029; }
+  #log-body .lvl-ok   { color: var(--green); }
+  #log-body .lvl-err  { color: var(--red); }
+  #log-body .lvl-info { color: var(--blue); }
+
+  /* Default 2 kolom (bukan 3) -- file ini dipakai juga tertanam sebagai iframe
+     di panel sempit (separuh layar) sisi dashboard Split_AI_Chat.html, jadi
+     ruangnya nggak selebar dibuka standalone. Dibuka standalone di layar lebar
+     (>900px) naik ke 3 kolom; HP sempit banget (<340px) turun ke 1 kolom. */
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; padding: 6px; }
+  @media (min-width: 900px) { .grid { grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 10px; } }
+  @media (max-width: 340px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    /* Onyx black + graphite grey: gradasi DIAGONAL dari onyx hitam pekat
+       di pojok KIRI-ATAS -> graphite abu-abu terang di pojok kanan-bawah,
+       + 1 sapuan kilau perak statis di pojok kiri-atas (tanpa animasi). */
+    background-image:
+      linear-gradient(135deg, var(--card-shine) 0%, transparent 35%),
+      linear-gradient(135deg, var(--card-deep) 0%, var(--card-dark) 35%, var(--card-mid) 70%, var(--card-light) 100%);
+    background-repeat: no-repeat, no-repeat;
+    border: 1px solid var(--card-border); border-radius: 8px;
+    padding: 6px 7px; font-size: 9px; line-height: 1.35; overflow-x: auto;
+    white-space: pre; min-height: 0; transition: border-color 0.3s, opacity 0.3s;
+  }
+  @media (min-width: 900px) {
+    .card { padding: 10px 12px; font-size: 11px; line-height: 1.5; min-height: 430px; }
+  }
+  .card.waiting { opacity: 0.4; border-style: dashed; }
+  .card.live { border-color: var(--card-border); }
+  .card .title { font-weight: bold; font-size: 10.5px; display: block; margin-bottom: 2px; }
+  .card .title .badge-live {
+    font-size: 8px; color: var(--green); border: 1px solid var(--green); border-radius: 4px;
+    padding: 0 3px; margin-left: 4px; vertical-align: middle;
+  }
+  .card-body { color: var(--text); }
+  .card-body .rest { margin: 0; font-family: inherit; white-space: pre; }
+
+  /* Blok m.cap/c.supp per interval -- CSS grid asli, bukan spasi manual,
+     jadi nggak pernah overflow keluar card di layar manapun.
+     PENTING: .card induk pakai white-space:pre buat teks ASCII template --
+     tanpa override di sini, indentasi/baris-baru di HTML grid ikut jadi
+     baris kosong beneran (itu yang bikin gap-nya kelewat lebar). */
+  .hist-grid, .hist-block, .hist-lbl, .hist-val, .hist-bar, .now-block,
+  .now-hero-lbl, .now-hero-val, .ratio-divider, .ratio-caption, .ratio-caption-sm,
+  .ohlc-grid, .ohlc-lbl, .ohlc-val, .poc-row {
+    white-space: normal;
+  }
+  .hist-grid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 0 10px; margin-bottom: 2px; row-gap: 0;
+  }
+  .hist-block { min-width: 0; line-height: 1.35; }
+  .hist-lbl { color: var(--text-faint); display: block; }
+  .hist-val { color: var(--text); font-weight: 600; overflow-wrap: break-word; display: block; }
+  .hist-bar { overflow-wrap: break-word; display: block; }
+  .hist-sep { border-top: 1px solid var(--border); margin: 6px 0; }
+  /* Toggle tipis buat hide/show 4 blok m.cap/c.supp -- lihat toggleHist().
+     Sengaja dibikin kecil & minim (bukan tombol besar), cuma teks + anak
+     panah, biar nggak ganggu tampilan padat di atas kartu. Posisi:
+     .hist-toggle-mid ditaruh tepat di bawah grid m.cap/c.supp (bawah
+     blok "6h"), sebelum garis pemisah ke "now" -- lihat templateIsiHTML(). */
+  .hist-toggle {
+    font-size: 8px; color: var(--text-faint); white-space: normal;
+    cursor: pointer; margin-bottom: 4px; user-select: none;
+  }
+  .hist-toggle:active { opacity: .6; }
+  .hist-toggle-mid { text-align: right; margin: 6px 0; }
+  .now-block { line-height: 1.35; margin-bottom: 4px; }
+  .now-block .hist-lbl, .now-block .hist-val, .now-block .hist-bar { display: block; }
+
+  /* ── "Harga sekarang" (hero), garis rasio m.cap/c.supp, grid OHLC & baris
+     Poc -- restyle tampilan atas kartu, SATU warna flare (gabungan gold+btc)
+     dipakai konsisten di semua elemen ini. Gradient dua-nada CUMA dipakai di
+     satu tempat (harga hero) biar nggak kompetisi; selain itu solid var(--flare). ──── */
+  .now-hero-lbl { color: var(--text-faint); margin-bottom: 2px; }
+  .now-hero-val {
+    display: block; font-size: 1.9em; font-weight: 800; line-height: 1.15; margin-bottom: 8px;
+    background-image: linear-gradient(100deg, #f0b90b, #f7931a);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .ratio-divider { height: 1px; background: var(--flare); opacity: .55; margin: 5px 0; }
+  .ratio-divider-sm { margin: 3px 0; }
+  .ratio-caption { color: var(--text); margin-bottom: 2px; }
+  .ratio-caption-sm { color: var(--flare); font-size: 0.95em; margin-bottom: 2px; }
+  .ohlc-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+    border-top: 1px solid var(--border); padding-top: 6px; margin-top: 4px;
+  }
+  .ohlc-lbl { color: var(--text-faint); display: block; }
+  .ohlc-val { color: var(--flare); font-weight: 700; display: block; }
+  .poc-row {
+    display: flex; justify-content: space-between; align-items: baseline;
+    border-top: 1px solid var(--border); padding-top: 6px; margin-bottom: 6px;
+  }
+  .poc-row .hist-lbl { display: inline; }
+  .poc-val { color: var(--flare); font-weight: 700; font-size: 1.05em; }
+
+  /* Bid/ask sekarang 20/20 -- dibikin scroll sendiri biar tinggi kartu tetap
+     konsisten sama kartu lain di baris yang sama (grid CSS nyamain tinggi
+     baris ke yang paling tinggi, jadi kalau dibiarin bebas 40 baris, satu
+     baris grid bisa ambruk tingginya gara-gara 1 kartu doang). */
+  .ob-wrap { margin-top: 2px; }
+  .ob-wrap pre.rest { max-height: 380px; overflow-y: auto; }
+  /* Badge $value di order book: background heatmap (makin besar nilainya
+     makin pekat) dipasang lewat rgba() inline per baris di obLine(). */
+  .ob-val { padding: 0 3px; border-radius: 3px; font-weight: bold; }
+
+  /* Panel Tx Buy / Tx Sell -- sekarang jadi slide ke-2 di dalam slider
+     (lihat buatPanelSlider()), bukan disisipkan terpisah di grid lagi. */
+  .tx-panel { grid-column: 1 / -1; min-height: 0; }
+  .tx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 4px; }
+  @media (max-width: 620px) { .tx-grid { grid-template-columns: 1fr; } }
+  .tx-col { min-width: 0; }
+  .tx-head { font-weight: bold; font-size: 12px; margin-bottom: 3px; }
+  .tx-head.buy { color: var(--green); }
+  .tx-head.sell { color: var(--red); }
+  .tx-colhead {
+    color: var(--text-faint); font-size: 9.5px; white-space: pre;
+    border-bottom: 1px solid var(--border); padding-bottom: 3px; margin-bottom: 3px;
+  }
+  .tx-body {
+    font-size: 10.5px; line-height: 1.55; white-space: pre; color: var(--text);
+    max-height: 420px; overflow-y: auto; /* maks tampil ~30 baris, sisanya scroll */
+  }
+  .tx-body.waiting { color: var(--text-faint); opacity: .5; }
+  /* Alamat ditampilkan LENGKAP -> baris Tx lebar. Header + baris dibungkus satu
+     wadah scroll-x supaya geser kiri-kanannya barengan (kolom tetap sejajar). */
+  .tx-scroll { display: grid; grid-template-columns: minmax(100%, max-content); overflow-x: auto; }
+  /* Panel Kalender Ekonomi -- sekarang slide ke-1 di dalam slider (lihat
+     buatPanelSlider()). Pakai ulang .tx-scroll/.tx-colhead supaya geser
+     kiri-kanan header & baris di dalamnya tetap barengan. */
+  .cal-panel { grid-column: 1 / -1; min-height: 0; }
+  .cal-meta { color: var(--red); font-size: 9.5px; white-space: normal; margin: 0 0 3px; }
+  .cal-body { font-size: 10.5px; line-height: 1.55; white-space: pre; color: var(--text); max-height: 190px; overflow-y: auto; }
+
+  /* ── Tombol 🔃 di panel Kalender Ekonomi: buka overlay FULL 1 LAYAR
+     berisi iframe chart.html (nutupin seluruh dashboard, bukan cuma
+     area kartunya). Overlay punya tombol 🔃 sendiri di pojok kanan atas
+     utk kembali ke dashboard. ── */
+  .cal-flip-btn {
+    position: absolute; top: 4px; right: 4px; z-index: 6;
+    background: rgba(0,0,0,.35); border: 1px solid var(--card-border); color: var(--text);
+    border-radius: 6px; font-size: 13px; line-height: 1; padding: 3px 6px; cursor: pointer;
+  }
+  .cal-flip-btn:hover { background: rgba(0,0,0,.6); }
+  #fullChartOverlay {
+    position: fixed; inset: 0; z-index: 100; background: #0b0e11;
+    display: none;
+  }
+  #fullChartOverlay.show { display: block; }
+  #fullChartOverlay iframe { width: 100%; height: 100%; border: 0; display: block; background: #0b0e11; }
+  #fullChartOverlay .cal-flip-btn {
+    position: fixed; top: calc(env(safe-area-inset-top, 0px) + 6px); right: 8px; z-index: 101;
+    font-size: 15px; padding: 5px 9px;
+  }
+  .cal-body.waiting { color: var(--text-faint); opacity: .5; }
+  /* Header tanggal (satu per grup hari, lihat renderKalender()) -- beda
+     dari .cal-row biasa: nggak ada border-left impact, teksnya ditebalkan,
+     dan dikasih jarak dari grup hari sebelumnya. white-space:normal buat
+     override .cal-body yang "pre" di atas, biar boleh wrap kalau sempit. */
+  .cal-date {
+    font-weight: bold; color: var(--text-faint); white-space: normal;
+    margin: 8px 0 2px; padding-bottom: 2px; border-bottom: 1px solid var(--border);
+  }
+  .cal-date:first-child { margin-top: 0; }
+  .cal-row { border-left: 2px solid transparent; padding-left: 4px; }
+  .cal-row.high { border-left-color: var(--red); }
+  .cal-row.medium { border-left-color: #d2a53c; }
+  .cal-row.pending { color: var(--text-dim); }   /* event belum rilis */
+  /* Panel Tx versi MINIMALIS: tanpa kotak tebal, tinggi TETAP + scroll sendiri di dalam kolom,
+     jadi sebanyak apa pun Tx masuk, kartu koin di bawahnya tidak ikut bergeser. */
+  .card.tx-panel { background: transparent; border: 0; border-top: 1px solid var(--border);
+                   border-bottom: 1px solid var(--border); border-radius: 0; padding: 0 2px 6px; }
+  .tx-panel .title { font-size: 10px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: var(--text-dim); }
+  .tx-grid { margin-top: 0; }
+  .tx-head { font-size: 10.5px; margin-bottom: 2px; }
+  .card.cal-panel { padding-top: 4px; padding-bottom: 6px; }
+  .tx-colhead { font-size: 9px; padding-left: 6px; }
+  .tx-body { height: 180px; height: clamp(140px, 22dvh, 220px); max-height: none; font-size: 10px; line-height: 1.5;
+             overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+  .tx-body::-webkit-scrollbar { width: 4px; }
+  .tx-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  @media (max-width: 620px) { .tx-body { height: 130px; height: clamp(110px, 18dvh, 170px); } }
+  .tx-row { border-left: 2px solid transparent; padding-left: 4px; }
+  .tx-row.urg { border-left-color: #f0b90b; }   /* Tx >= $750.000 (real-time) */
+
+  /* ── Slider 3-slide: Kalender Ekonomi / Tx Onchain Buy-Sell / Slot kosong ──
+     Full lebar (grid-column:1/-1), DI ATAS kartu koin #1 & #2, langsung
+     setelah iframe chart. Geser pakai swipe (touch) / drag-scroll (mouse)
+     / klik titik indikator di bawahnya. scroll-snap, bukan JS animasi berat,
+     jadi tetap ringan & responsif di HP. */
+  .slider-wrap { grid-column: 1 / -1; min-height: 0; }
+  .slider-track {
+    display: flex; overflow-x: auto; scroll-snap-type: x mandatory;
+    scrollbar-width: none; -ms-overflow-style: none;
+  }
+  .slider-track::-webkit-scrollbar { display: none; }
+  .slider-track > .slide-item { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
+  .slider-dots { display: flex; justify-content: center; gap: 6px; padding: 5px 0 1px; }
+  .sdot {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--border);
+    border: 0; padding: 0; cursor: pointer;
+  }
+  .sdot.on { background: var(--accent); }
+  .kosong-panel {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; min-height: 70px; color: var(--text-faint);
+  }
+  .kosong-panel .title { color: var(--text-faint); }
+
+  /* ── Grafik Accum/Distri (pengganti tabel in/out/net lama) ── */
+  .accd-wrap { display: flex; flex-direction: column; margin: 14px 0 6px; white-space: normal; }
+  .accd-title {
+    font-size: 9px; color: var(--text-faint); white-space: nowrap;
+    margin-bottom: 16px; /* gap ke grafik dilebarin ~2x dari sebelumnya */
+  }
+  .accd-scroll {
+    overflow-x: auto; -webkit-overflow-scrolling: touch;
+    scrollbar-width: none; -ms-overflow-style: none;
+    /* FIX PENTING: .accd-wrap adalah flex container (column), dan item di
+       dalam flex container defaultnya "min-width: auto" (BUKAN 0) -- itu
+       artinya browser nggak ngizinin elemen ini menyusut lebih kecil dari
+       lebar asli kontennya (SVG grafik yg lebar). Tanpa baris ini,
+       .accd-scroll ikut melebar penuh sesuai SVG, overflow-x:auto di
+       sini JADI NGGAK PERNAH AKTIF (karena scrollWidth == clientWidth),
+       dan overflow-nya malah bocor ke .card di luar (yang juga overflow-x:
+       auto buat baris teks panjang lain) -- itu sebabnya geser grafik
+       kerasa kayak "geser kartu", dan scrollLeft yang di-set lewat JS
+       nggak ngefek sama sekali. min-width:0 di sini maksa elemen ini
+       keclamp ke lebar kartu, biar overflow/scroll-nya KEMBALI ke dalam
+       .accd-scroll sendiri, bukan ke kartu. */
+    min-width: 0;
+  }
+  .accd-scroll::-webkit-scrollbar { display: none; }
+  .accd-svg { height: 86px; display: block; } /* lebar px tetap (atribut width di tag svg), bisa digeser kalau melebihi kartu */
+  .accd-empty { display: flex; align-items: center; color: var(--text-faint); font-size: 9px; height: 86px; }
+  .accd-net { margin-top: 10px; } /* recap teks 1h/2h/4h/6h/8h di bawah grafik, lihat accdNetRecap() */
+  /* Pressure bar generik -- lihat buatBarTekanan(). white-space:normal
+     nge-override .card-body .rest (pre) yang ngebungkus di sekitarnya. */
+  .pbar { margin-top: 8px; white-space: normal; }
+  .pbar-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-size: 9px; margin-bottom: 3px; color: var(--text);
+  }
+  .pbar-sub { color: var(--text-faint); font-weight: normal; }
+  .accd-jam { display: flex; gap: 5px; margin: 4px 0 6px; }
+  .accd-jam button { font: inherit; font-size: 10.5px; padding: 2px 9px; border-radius: 999px;
+    border: 1px solid var(--border); background: transparent; color: var(--text-faint); cursor: pointer; }
+  .accd-jam button.on { background: var(--green); border-color: var(--green); color: #07111d; font-weight: 700; }
+  .pbar-track {
+    display: flex; width: 100%; height: 5px; background: var(--border);
+    border-radius: 99px; overflow: hidden; gap: 2px;
+  }
+  .pbar-fill-g, .pbar-fill-r { height: 100%; transition: width .4s ease; }
+  .pbar-fill-g { background: var(--green); border-radius: 99px 0 0 99px; }
+  .pbar-fill-r { background: var(--red); border-radius: 0 99px 99px 0; }
+  .pbar-fill-g.netral, .pbar-fill-r.netral { background: var(--text-faint); opacity: .35; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="conn-info">
+      <span class="pill"><span class="dot bad" id="dot"></span><span id="status-text">Belum tersambung</span></span>
+      <span class="pill">
+        ws://<input id="host-input" value="127.0.0.1" style="width:90px;background:none;border:none;color:var(--blue);font-family:inherit;font-size:11px;">:<input id="port-input" value="8765" style="width:42px;background:none;border:none;color:var(--blue);font-family:inherit;font-size:11px;">
+        <button id="btn-connect" style="background:var(--border);border:none;color:var(--text);border-radius:4px;padding:1px 6px;font-family:inherit;font-size:10px;cursor:pointer;">connect</button>
+      </span>
+      <span id="clock" hidden></span>
+    </div>
+  </div>
+</header>
+
+<div id="log-panel">
+  <button id="log-toggle" onclick="toggleLog()">
+    <span>&#9654; Log server &amp; konektivitas</span>
+    <span id="log-count">0 entri</span>
+  </button>
+  <div id="log-body"></div>
+</div>
+
+<div id="scrollArea">
+  <div class="grid" id="grid"></div>
+</div>
+
+<div id="fullChartOverlay">
+  <button class="cal-flip-btn" type="button" title="Kembali ke dashboard"
+          aria-label="Kembali ke dashboard" onclick="tutupChartFull()">🔃</button>
+  <iframe src="chart.html" title="Chart"></iframe>
+</div>
+
+<script>
+// PENTING: JANGAN pakai location.hostname sebagai host default -- kalau HTML
+// dibuka lewat "Open with" dari file manager (content://...), location.hostname
+// berisi nama content-provider-nya (mis. "com.coloros.filemanager.fileprovider"),
+// BUKAN alamat server. Itu penyebab utama "nggak nyambung" sebelumnya.
+// Host/port sekarang diambil dari input di header (default 127.0.0.1:8765),
+// tersimpan di localStorage biar nggak perlu isi ulang tiap buka halaman.
+const TOTAL_KARTU = 21;
+const hostInput = document.getElementById("host-input");
+const portInput = document.getElementById("port-input");
+hostInput.value = localStorage.getItem("ws_host") || "127.0.0.1";
+portInput.value = localStorage.getItem("ws_port") || "8765";
+
+function wsUrlSekarang() {
+  return `ws://${hostInput.value.trim()}:${portInput.value.trim()}/ws`;
+}
+
+let logEntries = [];
+function tambahLog(pesan, level = "info") {
+  const jam = new Date().toLocaleTimeString("id-ID");
+  logEntries.unshift({ jam, pesan, level });
+  logEntries = logEntries.slice(0, 100);
+  renderLog();
+}
+function renderLog() {
+  const body = document.getElementById("log-body");
+  body.innerHTML = logEntries.map(e =>
+    `<div class="lvl-${e.level}">[${e.jam}] ${e.pesan}</div>`
+  ).join("");
+  document.getElementById("log-count").textContent = `${logEntries.length} entri`;
+}
+function toggleLog() {
+  const body = document.getElementById("log-body");
+  const btn = document.getElementById("log-toggle").firstElementChild;
+  body.classList.toggle("open");
+  btn.innerHTML = body.classList.contains("open")
+    ? "&#9660; Log server &amp; konektivitas" : "&#9654; Log server &amp; konektivitas";
+}
+
+// Format angka global: pemisah ribuan = koma, desimal = TITIK, maksimal 2 digit
+// di belakang titik (0.00). Batas ini berlaku untuk SEMUA angka lewat fmt().
+const MAX_DESIMAL = 2;
+// in/out/net per interval: payload server tidak menyebut satuannya. true =
+// diperlakukan nilai USD (diberi $). Kalau ternyata jumlah coin, ganti false.
+const ION_USD = true;
+
+function fmt(n, desimal = MAX_DESIMAL) {
+  if (n === null || n === undefined || Number.isNaN(n)) return "-";
+  const d = Math.min(desimal, MAX_DESIMAL);
+  return Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+// Nilai uang: tanda $ di depan angka. Negatif jadi -$1,234 (bukan $-1,234).
+function usd(n, desimal = MAX_DESIMAL) {
+  const s = fmt(n, desimal);
+  if (s === "-") return s;
+  return s.startsWith("-") ? "-$" + s.slice(1) : "$" + s;
+}
+// Supply (jumlah coin, bukan uang): angka utuh tanpa singkatan K/M/B/T -- tanpa $.
+// (m.cap = uang, dipanggil lewat usd(x, 0).)
+function fmtUtuh(n) {
+  if (n === null || n === undefined || Number.isNaN(n)) return "-";
+  return fmt(n, 0);
+}
+// Angka panjang di kolom sempit: boleh patah baris HANYA setelah koma (bukan di
+// tengah digit). <wbr> tidak menambah teks, hanya titik patah opsional.
+const patahDiKoma = v => String(v).replace(/,/g, ",<wbr>");
+// Order book: harga ($) | jumlah coin | total ($) -- total ($value) dikasih
+// warna sesuai sisi (bid = hijau, ask = merah) + background "heatmap" samar:
+// makin besar nilainya (dibanding nilai terbesar yang lagi tampil), makin
+// pekat warna background-nya; makin kecil, makin pudar.
+function obLine(p, q, sisi, maxVal) {
+  if (!p || !q) return "-";
+  const nilai = p * q;
+  const rasio = maxVal > 0 ? Math.min(1, nilai / maxVal) : 0;
+  const alpha = (OB_ALPHA_MIN + (OB_ALPHA_MAX - OB_ALPHA_MIN) * rasio).toFixed(3);
+  const rgb = sisi === "bid" ? OB_RGB_BID : OB_RGB_ASK;
+  const warna = sisi === "bid" ? "var(--green)" : "var(--red)";
+  const valSpan =
+    `<span class="ob-val" style="color:${warna};background:rgba(${rgb},${alpha})">${usd(nilai, 0)}</span>`;
+  return `${usd(p)} | ${fmt(q)} | ${valSpan}`;
+}
+// Rentang keterbacaan background heatmap & rgb mentah dari var(--green)/--red
+// (dipakai manual karena rgba() butuh angka, bukan nama var CSS).
+const OB_ALPHA_MIN = 0.08, OB_ALPHA_MAX = 0.55;
+const OB_RGB_BID = "22,199,132", OB_RGB_ASK = "234,57,67";
+// Kosongkan placeholder "-" (dipakai di blok m.cap/c.supp & biar baris in/out/net
+// nggak nampilin "- -" dobel: bullet "- " + nilai kosong jadi cuma 1 dash).
+function noDash(v) { return v === "-" ? "" : v; }
+
+// Blok m.cap/c.supp per interval (1h/2h/4h/6h) -- HTML grid 2 kolom asli,
+// BUKAN spasi manual, supaya nggak overflow di kartu sempit mana pun.
+function htmlHistGrid(H) {
+  const blok = (label, data) => `
+    <div class="hist-block">
+      <div class="hist-lbl">m.cap</div>
+      <div class="hist-val">${patahDiKoma(noDash(usd(data?.mcap, 0)))}</div>
+      <div class="ratio-divider ratio-divider-sm"></div>
+      <div class="ratio-caption-sm">= ${noDash(usd(data?.value))} (${label})</div>
+      <div class="hist-lbl" style="margin-top:4px">c.supp</div>
+      <div class="hist-val">${patahDiKoma(noDash(fmtUtuh(data?.supply)))}</div>
+    </div>`;
+  return `<div class="hist-grid">
+    ${blok("1h", H["1h"])}${blok("2h", H["2h"])}
+    ${blok("4h", H["4h"])}${blok("6h", H["6h"])}
+  </div>`;
+}
+
+// OHLC + Poc SUDAH DIPINDAH ke buatOhlcPoc() (restyle tampilan + toggle
+// m.cap/c.supp ditaruh di situ). templateIsiSisa() sekarang CUMA
+// Volume + Binance -- SENGAJA TIDAK DIUBAH sama sekali dari versi lama,
+// termasuk baris/class/warnanya, sesuai instruksi "jangan diubah sama sekali".
+function templateIsiSisa(c) {
+  const kosong = !c;
+
+  const volVal = noDash(fmt(kosong ? null : c.volume_base));
+  const volSym = (!kosong && c.simbol) ? c.simbol.toUpperCase() : "";
+  const volLine = `Volume : ${volVal}${(volVal && volSym) ? " " + volSym : ""}`;
+
+  // Bid/ask DIPISAH ke templateBidAsk() -- sekarang 20/20, dibikin blok
+  // scroll sendiri (lihat .ob-wrap), nggak ikut di string pre ini lagi.
+  // (Blok in/out/net teks yang dulu ada di sini sudah diganti grafik
+  // Accum/Distri -- lihat buatGrafikAccumDistri(), dipasang di templateIsiHTML().)
+  // Baris penutup "___" dipindah ke buatBarSisi() di bawah (sesudah 2 bar
+  // tekanan baru), jadi string ini SENGAJA berhenti pas sesudah baris
+  // Binance, bukan ditutup sendiri di sini lagi.
+  return (
+`<span class="accent-flow">${volLine}</span>
+Binance [ <span style="color:var(--text-dim)">${usd(kosong ? null : c.revenue_usd, 0)}</span> | <span class="price-up">${usd(kosong ? null : c.in_usd, 0)}</span> | <span class="price-down">${usd(kosong ? null : c.out_usd, 0)}</span> | <span class="${kosong ? '' : (c.net_usd < 0 ? 'price-down' : 'price-up')}" style="${kosong ? 'color:var(--text-dim)' : ''}">${usd(kosong ? null : c.net_usd, 0)}</span> ]`
+  );
+}
+
+// OHLC (grid 4 kolom, label di atas nilai) + Poc. RALAT posisi: blok ini
+// sekarang ditaruh DI ATAS Accum/Distri (lihat templateIsiHTML()), bukan
+// di bawahnya lagi. Toggle m.cap/c.supp SUDAH TIDAK di sini lagi --
+// dipindah balik ke bawah grid m.cap/c.supp (lihat templateIsiHTML()).
+function buatOhlcPoc(c) {
+  const kosong = !c;
+  const o = kosong ? {} : (c.ohlc || {});
+  return (
+    `<div class="ohlc-grid">` +
+      `<div><div class="ohlc-lbl">O</div><div class="ohlc-val">${usd(o.O)}</div></div>` +
+      `<div><div class="ohlc-lbl">L</div><div class="ohlc-val">${usd(o.L)}</div></div>` +
+      `<div><div class="ohlc-lbl">H</div><div class="ohlc-val">${usd(o.H)}</div></div>` +
+      `<div><div class="ohlc-lbl">C</div><div class="ohlc-val">${usd(o.C)}</div></div>` +
+    `</div>` +
+    `<div class="poc-row"><span class="hist-lbl">Poc</span><span class="poc-val">${usd(kosong ? null : c.poc)}</span></div>`
+  );
+}
+
+// 2 pressure bar di bawah baris "Binance [ ... ]":
+//   - Buy/Sell: pakai kedalaman order book LIVE (jumlah $ di sisi bid vs
+//     ask, dari c.bid/c.ask -- data yang SAMA dipakai panel order book di
+//     bawahnya), jadi ini representasi tekanan beli/jual saat ini, BEDA
+//     dari In/Out di bawahnya.
+//   - In/Out: pakai c.in_usd/c.out_usd -- angka yang SAMA persis dengan
+//     yang sudah tertulis di baris "Binance [ ... ]" di atasnya, cuma
+//     divisualisasikan jadi bar.
+// Ditutup baris "___" yang dulu ada di akhir templateIsiSisa().
+function buatBarSisi(c) {
+  const kosong = !c;
+  const jumlahUsd = (sisi) => {
+    if (kosong || !Array.isArray(c[sisi])) return null;
+    const total = c[sisi].reduce((a, [p, q]) => a + ((p && q) ? p * q : 0), 0);
+    return c[sisi].length ? total : null;
+  };
+  const barBeliJual = buatBarTekanan("Buy", "Sell", jumlahUsd("bid"), jumlahUsd("ask"), v => usd(v, 0));
+  const barInOut = buatBarTekanan("In", "Out",
+    kosong ? null : c.in_usd, kosong ? null : c.out_usd, v => usd(v, 0));
+  return `${barBeliJual}${barInOut}<pre class="rest">___________________________</pre>`;
+}
+
+// Bid/ask 20/20 -- blok scroll terpisah (lihat .ob-wrap, .ob-wrap pre.rest
+// di CSS) supaya tinggi kartu tetap konsisten sama kartu lain di baris
+// yang sama walau isinya sampai 20 baris per sisi.
+function templateBidAsk(c) {
+  const kosong = !c;
+  const bidArr = (!kosong && c.bid && c.bid.length) ? c.bid : [];
+  const askArr = (!kosong && c.ask && c.ask.length) ? c.ask : [];
+  // Skala heatmap dipakai bareng bid+ask biar wall gede di sisi mana pun
+  // kelihatan sama pekatnya (bukan diskalakan sendiri-sendiri per sisi).
+  const nilaiSemua = [...bidArr, ...askArr].map(([p, q]) => (p && q) ? p * q : 0);
+  const maxVal = nilaiSemua.length ? Math.max(...nilaiSemua) : 0;
+  // Bid dibalik urutannya: yang paling deket market (harga tertinggi) ditaruh
+  // paling bawah, pas sebelum label "bid :" -- ask tetap urut asli (paling
+  // deket market di atas, pas sesudah label "ask :").
+  const bidLines = bidArr.length
+    ? [...bidArr].reverse().map(([p, q]) => obLine(p, q, "bid", maxVal)).join("\n") : "-";
+  const askLines = askArr.length
+    ? askArr.map(([p, q]) => obLine(p, q, "ask", maxVal)).join("\n") : "-";
+  return `<div class="ob-wrap"><pre class="rest"><span class="accent-gold">${bidLines}</span>
+<span class="lbl-bid">bid :</span>
+
+<span class="lbl-ask">ask :</span>
+<span class="accent-gold">${askLines}</span></pre></div>`;
+}
+
+// Blok "now" -- RESTYLE: "Harga sekarang" jadi hero (gradient flare),
+// m.cap + garis rasio + c.supp di bawahnya. Sesuai contoh gambar yang
+// diminta; TIDAK mengubah data/field yang dipakai, cuma tampilannya.
+function htmlNowBlock(now) {
+  return `<div class="now-block">
+    <div class="now-hero-lbl">value</div>
+    <div class="now-hero-val">${noDash(usd(now?.value)) || "-"}</div>
+    <div class="hist-lbl">m.cap</div>
+    <div class="hist-val">${patahDiKoma(noDash(usd(now?.mcap, 0)))}</div>
+    <div class="ratio-divider"></div>
+    <div class="ratio-caption"><span class="hist-lbl">c.supp</span> ${patahDiKoma(noDash(fmtUtuh(now?.supply)))}</div>
+  </div>`;
+}
+
+// ── Grafik Accum/Distri -- pengganti tabel teks in/out/net lama. Satu garis
+//    "net" per jam (akumulasi kalau positif/hijau, distribusi kalau
+//    negatif/merah), titik dihubungkan garis, tiap titik dikasih label
+//    angka token-nya langsung. 11 titik JAM-BULAT (menit/detik dinolkan),
+//    kronologis (paling lama di KIRI, paling baru di KANAN), dihitung
+//    mundur per jam dari "jam yang telah diupdate" (jamPenuh = jam device
+//    sekarang, dibulatkan ke bawah). Titik PALING KANAN (= titik terakhir
+//    grafik) = jamPenuh itu sendiri; titik PALING KIRI = jamPenuh - 10 jam.
+//    TIDAK ADA titik live terpisah lagi -- sempat dicoba nambah titik ke-12
+//    berlabel jam real-time (ikut detik) di sini, plus jam real-time
+//    terpisah di bawah grafik (.accd-now-row), tapi dua-duanya DIHAPUS lagi
+//    (grafik ini sekarang murni checkpoint jam-bulat, tanpa elemen jam
+//    real-time apapun).
+//    PEMETAAN KEY DATA: field netObj dihitung server sebagai "net berubah
+//    dalam N jam TERAKHIR (sampai sekarang)", bukan "nilai PADA jam
+//    tertentu" -- jadi field paling segar yang ada ("1h") itu makna-nya
+//    "perubahan s.d. sekarang", paling pas digambar di titik PALING KANAN
+//    (jamPenuh), bukan di titik "jamPenuh - 1 jam". Makanya titik berlabel
+//    offset O jam dari jamPenuh dipetakan ke key netObj "(O+1)h" -- bukan
+//    "${O}h" -- supaya titik TERAKHIR (offset 0 = jamPenuh, paling deket
+//    jam real-time) kebagian data TERSEGAR (key "1h"), bukan selalu kosong
+//    kayak sebelumnya (field "0h" memang nggak pernah dikirim server,
+//    bikin titik terakhir keliatan "kurang maju 1 langkah" / ketinggalan).
+//    FIFO otomatis: karena jamPenuh dihitung ulang dari jam device setiap
+//    fungsi ini jalan, begitu jam berganti, titik paling kiri yang lama
+//    otomatis kegeser keluar dan titik jam-bulat baru otomatis masuk --
+//    nggak perlu nyimpen histori manual. Label jam device cuma dipakai
+//    buat HITUNG label ini, TIDAK ditampilkan sebagai jam digital
+//    terpisah di UI lain (lihat #clock yang memang sengaja tetap hidden).
+//    Field yang belum dikirim server otomatis null dan titiknya dilewati,
+//    hanya labelnya tetap muncul karena posisi sumbu-x murni dari jam,
+//    bukan dari ada/nggaknya data. Catatan: label tiap titik pakai fmt()
+//    polos (angka token, TANPA "$") sesuai permintaan "angka token yang
+//    diakumulasi/distribusi".
+const ACCD_JAM_PENUH = 11;
+function buatGrafikAccumDistri(ion, kosong) {
+  const netObj = ion ? ion.net : null;
+  const now = new Date();
+  const jamPenuh = new Date(now);
+  jamPenuh.setMinutes(0, 0, 0); // bulatkan ke bawah ke awal jam ini -- "jam yang telah diupdate"
+  // offset 10..0 jam dari jamPenuh; offset 10 = paling lama (kiri),
+  // offset 0 = jamPenuh sendiri (titik PALING KANAN / titik terakhir).
+  const offsetJam = Array.from({ length: ACCD_JAM_PENUH }, (_, i) => (ACCD_JAM_PENUH - 1) - i);
+  const jamKey = offsetJam.map(h => `${h + 1}h`); // +1: lihat catatan "PEMETAAN KEY DATA" di atas
+  const jam = offsetJam.map(h => {
+    const t = new Date(jamPenuh.getTime() - h * 3600000);
+    return `${String(t.getHours()).padStart(2, "0")}.00`;
+  });
+
+  const nilai = jamKey.map(j => {
+    const v = netObj ? netObj[j] : null;
+    return (v === null || v === undefined || Number.isNaN(Number(v))) ? null : Number(v);
+  });
+
+  if (kosong || nilai.every(v => v === null)) {
+    return `<div class="accd-wrap">
+      <div class="accd-title">Accum / Distri</div>
+      <div class="accd-empty">-- menunggu data --</div>
+    </div>`;
+  }
+
+  // Jarak antar-titik sekarang TETAP (STEP px), bukan dibagi rata ke lebar
+  // kartu lagi -- jadi dengan 12 titik, lebar grafik totalnya makin
+  // panjang ke kanan dan otomatis jadi bisa digeser (lihat .accd-scroll)
+  // kalau sudah melebihi lebar kartu.
+  const STEP = 86, H = 86, padL = 16, padR = 52, padT = 10, padB = 16;
+  const innerH = H - padT - padB;
+  const n = nilai.length;
+  const W = padL + padR + (n - 1) * STEP;
+  const x = i => padL + i * STEP;
+
+  const valid = nilai.filter(v => v !== null);
+  let min = Math.min(0, ...valid), max = Math.max(0, ...valid);
+  if (min === max) { min -= 1; max += 1; } // hindari bagi-0 kalau semua titik sama persis
+  const y = v => padT + innerH - ((v - min) / (max - min)) * innerH;
+  const yZero = y(0);
+
+  const pts = nilai.map((v, i) => v === null ? null : { x: x(i), y: y(v), v });
+  const pakai = pts.filter(Boolean);
+  const garis = pakai.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+
+  // Label angka sekarang di SAMPING titik (bukan di atas/bawah garis lagi).
+  // Default ke kanan ("setelah" titik); titik TERAKHIR dibalik ke kiri
+  // supaya labelnya nggak kepotong keluar tepi kanan SVG.
+  const titik = pakai.map((p, idx) => {
+    const naik = p.v >= 0;
+    const warna = naik ? "var(--green)" : "var(--red)";
+    const terakhir = idx === pakai.length - 1;
+    const labelX = terakhir ? p.x - 4 : p.x + 4;
+    const anchor = terakhir ? "end" : "start";
+    return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.4" fill="${warna}"></circle>` +
+      `<text x="${labelX.toFixed(1)}" y="${(p.y + 2.6).toFixed(1)}" text-anchor="${anchor}" font-size="7.5" fill="${warna}">${fmt(p.v, 0)}</text>`;
+  }).join("");
+
+  // Label jam: horizontal normal, text-anchor="middle" biar presisi
+  // sejajar di bawah titiknya masing-masing (bukan "end" + rotate lagi).
+  const labelX = jam.map((j, i) =>
+    `<text x="${x(i).toFixed(1)}" y="${(H - 3).toFixed(1)}" text-anchor="middle" font-size="7" fill="var(--text-faint)">${j}</text>`
+  ).join("");
+
+  // Lebar SVG sekarang pakai px tetap (width="${W}", bukan 100%) supaya
+  // nggak di-stretch -- dibungkus .accd-scroll yang overflow-x:auto biar
+  // bisa digeser (swipe di HP) kalau W > lebar kartu.
+  return `<div class="accd-wrap">
+    <div class="accd-title">Accum / Distri</div>
+    <div class="accd-scroll">
+    <svg class="accd-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+      <line x1="${padL}" y1="${yZero.toFixed(1)}" x2="${W - padR}" y2="${yZero.toFixed(1)}" stroke="var(--border)" stroke-width="1"></line>
+      <polyline points="${garis}" fill="none" stroke="var(--blue)" stroke-width="1.2"></polyline>
+      ${titik}
+      ${labelX}
+    </svg>
+    </div>
+    ${accdNetRecap(ion)}
+  </div>`;
+}
+
+// ── Pressure bar generik (2 segmen, hijau vs merah, lebar proporsional) --
+//    dipakai di 3 tempat: In/Out di bawah "12h :" (accdNetRecap), dan
+//    Buy/Sell + In/Out di bawah baris "Binance [ ... ]" (buatBarSisi).
+//    Diadaptasi dari contoh HTML yang diberikan user (kartu "Market
+//    Pressure" dengan bar hijau/merah bersegmen), tapi datanya diganti
+//    total ke data asli yang sudah ada di dashboard ini -- bukan simulasi
+//    acak seperti di contohnya -- dan warnanya dipetakan ke variabel CSS
+//    tema yang sudah ada (var(--green)/var(--red)/var(--border)) biar
+//    menyatu, bukan warna hex baru.
+function buatBarTekanan(labelKiri, labelKanan, nilaiKiri, nilaiKanan, formatFn) {
+  const adaKiri = !(nilaiKiri === null || nilaiKiri === undefined || Number.isNaN(Number(nilaiKiri)));
+  const adaKanan = !(nilaiKanan === null || nilaiKanan === undefined || Number.isNaN(Number(nilaiKanan)));
+  const kv = adaKiri ? Math.abs(Number(nilaiKiri)) : 0;
+  const jv = adaKanan ? Math.abs(Number(nilaiKanan)) : 0;
+  const total = kv + jv;
+  // Kalau dua-duanya belum ada data sama sekali, bar digambar rata 50/50
+  // abu-abu (netral) -- bukan dihilangkan, biar layout kartu tetap konsisten
+  // sambil nunggu data (sama kayak pola "-- menunggu data --" di tempat lain).
+  const pk = total > 0 ? (kv / total * 100) : 50;
+  const pj = total > 0 ? 100 - pk : 50;
+  const teksKiri = adaKiri ? formatFn(nilaiKiri) : "-";
+  const teksKanan = adaKanan ? formatFn(nilaiKanan) : "-";
+  const netral = !adaKiri && !adaKanan;
+  return `<div class="pbar">
+    <div class="pbar-head">
+      <span><b class="${netral ? '' : 'price-up'}">${teksKiri}</b> <span class="pbar-sub">${labelKiri}</span></span>
+      <span><span class="pbar-sub">${labelKanan}</span> <b class="${netral ? '' : 'price-down'}">${teksKanan}</b></span>
+    </div>
+    <div class="pbar-track">
+      <div class="pbar-fill-g${netral ? ' netral' : ''}" style="width:${pk.toFixed(1)}%"></div>
+      <div class="pbar-fill-r${netral ? ' netral' : ''}" style="width:${pj.toFixed(1)}%"></div>
+    </div>
+  </div>`;
+}
+
+// Recap teks di bawah grafik -- checkpoint klasik 1/2/4/6/8/12 jam (bukan
+// tiap jam kayak sumbu-x grafik di atas, biar ringkas kebaca), label pakai
+// teks relatif "1h/2h/4h/6h/8h/12h" biasa (BUKAN jam device, beda dari
+// label sumbu-x grafik). Warna ikut tanda nilainya: hijau = akumulasi (+),
+// merah = distribusi (-), abu-abu kalau datanya belum ada.
+function accdNetRecap(ion) {
+  const netObj = ion ? ion.net : null;
+  const cek = ["1h", "2h", "4h", "6h", "8h", "12h"];
+  const baris = cek.map(j => {
+    const v = netObj ? netObj[j] : null;
+    const ada = !(v === null || v === undefined || Number.isNaN(Number(v)));
+    const warna = !ada ? "var(--text-faint)" : (Number(v) >= 0 ? "var(--green)" : "var(--red)");
+    const teks = ada ? fmt(Number(v), 0) : "-";
+    return `${j.padEnd(2)} : <span style="color:${warna}">${teks}</span>`;
+  }).join("\n");
+  // Pressure bar single In/Out di bawah "12h:" + tombol pill 1h/4h/6h-nya
+  // DIHAPUS sesuai permintaan (dulu cuma ngatur bar itu, sekarang gak
+  // ngapa-ngapain lagi jadi ikut dibuang semua).
+  return `<pre class="rest accd-net">Net\n${baris}</pre>`;
+}
+
+// Gabungan: grid HTML 2 kolom (m.cap/c.supp) + blok "now" + grafik Accum/Distri + sisa template teks biasa
+// Toggle tipis buat sembunyiin/nampilin 4 blok m.cap/c.supp (1h/2h/4h/6h) --
+// SATU state GLOBAL (bukan per-kartu lagi) biar 1x klik di kartu MANA PUN
+// langsung serentak nge-show/hide SEMUA kartu sekaligus, nggak perlu klik
+// satu-satu. Defaultnya TERBUKA, baru nge-hide kalau user klik salah satu.
+let histBukaGlobal = true;
+function toggleHist() {
+  histBukaGlobal = !histBukaGlobal;
+  if (coinsTerakhir.length) selaraskanKartu(coinsTerakhir);
+}
+
+function templateIsiHTML(c, idx) {
+  const H = c ? (c.hist || {}) : {};
+  const now = c ? (c.now || {}) : {};
+  // RALAT posisi toggle: balik lagi ke bawah grid m.cap/c.supp (persis di
+  // bawah blok "6h", baris terakhir grid 2 kolom), BUKAN di antara OHLC &
+  // Poc lagi. Tetap selalu dirender (baik grid lagi kebuka atau ketutup)
+  // supaya selalu ada cara buat toggle balik.
+  const buka = histBukaGlobal;
+  const toggle = `<div class="hist-toggle hist-toggle-mid" onclick="toggleHist()">= m.cap / c.supp</div>`;
+  const grid = (buka ? htmlHistGrid(H) : "") + toggle + `<div class="hist-sep"></div>`;
+  const nowBlock = htmlNowBlock(now);
+  const ion = c ? (c.in_out_net || {}) : {};
+  const ohlcPoc = buatOhlcPoc(c); // RALAT posisi: sekarang di ATAS Accum/Distri
+  const chart = buatGrafikAccumDistri(ion, !c); // Accum/Distri -- TIDAK disentuh
+  const sisa = templateIsiSisa(c); // Volume + Binance -- TIDAK disentuh
+  const barSisi = buatBarSisi(c); // TIDAK disentuh
+  const bidAsk = templateBidAsk(c); // order book -- TIDAK disentuh
+  return (
+    grid +
+    `<pre class="rest">___________________________</pre>` +
+    nowBlock +
+    ohlcPoc +
+    chart +
+    `<pre class="rest">___________________________</pre>` +
+    `<pre class="rest">${sisa}</pre>` +
+    barSisi +
+    bidAsk
+  );
+}
+
+const elGrid = document.getElementById("grid");
+let kartuDom = [];
+
+// Panel Tx Buy / Tx Sell, ala Etherscan (maks 30 baris per sisi, scroll kalau
+// lebih). BUKAN kartu koin -- jadi nggak masuk kartuDom, cuma elemen lebar-
+// penuh (grid-column:1/-1) yang disisipkan di DOM. Datanya "akan terhubung
+// sendiri di server": tinggal push ke payload WS field `tx_buy` / `tx_sell`,
+// masing-masing array of:
+//   { t, simbol, address, qty, usd, network?, no? }
+//   t = unix timestamp detik | simbol = nama coin (ETH, BTC, ...)
+//   address = alamat LENGKAP (tidak dipotong) | qty = jumlah coin
+//   usd = nilai USD (kalau kosong dihitung price*qty bila ada)
+//   network = nama jaringan (default = simbol) | no = angka di "[ETH - 20]"
+//   (default = nomor urut baris)
+// Tampilan per baris:
+//   [ETH - 20] 0xAlamatLengkap... [ 3.00 ETH | $6,690 | 07:50 ]
+const TX_HEADER_DEFAULT = "Network | Address | Amount | Usd | Time";
+function buatPanelTx() {
+  const panel = document.createElement("div");
+  panel.className = "card tx-panel waiting";
+  const sisi = (kind, label) => `
+      <div class="tx-col">
+        <div class="tx-head ${kind}">${label}</div>
+        <div class="tx-scroll">
+          <div class="tx-colhead" id="tx-${kind}-head">${TX_HEADER_DEFAULT}</div>
+          <div class="tx-body waiting" id="tx-${kind}-body">-- menunggu data --</div>
+        </div>
+      </div>`;
+  panel.innerHTML = `
+    <div class="tx-grid">${sisi("buy", "Tx Buy")}${sisi("sell", "Tx Sell")}
+    </div>`;
+  return panel;
+}
+
+// ── Panel Kalender Ekonomi ───────────────────────────────────────────────
+// Data dari server (field `calendar` di payload WS, dikirim hanya saat berubah).
+// Server polling sumber tiap 6 jam, FIFO: event > 12 jam lalu dibuang.
+// Format baris (disusun server, sama persis dengan template):
+//   Time | Flag Fiat Code | Bintang | Event | Sector Group | Prev: | Fcst: | Act: | Dev:
+const CAL_HEADER = "Time | Flag Code | Impact | Event | Sector Group | Prev: | Fcst: | Act: | Dev:";
+let kalenderData = [], kalenderMeta = null;
+const escHtml = x => String(x).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function buatPanelKalender() {
+  const panel = document.createElement("div");
+  panel.className = "card cal-panel waiting";
+  panel.style.position = "relative";
+  panel.innerHTML = `
+    <button class="cal-flip-btn" type="button" title="Tampilkan chart full layar"
+            aria-label="Tampilkan chart full layar" onclick="bukaChartFull()">🔃</button>
+    <div class="cal-meta" id="cal-meta" hidden></div>
+    <div class="tx-scroll">
+      <div class="tx-colhead">${CAL_HEADER}</div>
+      <div class="cal-body waiting" id="cal-body">-- menunggu data --</div>
+    </div>`;
+  return panel;
+}
+
+// Tombol 🔃 di panel Kalender Ekonomi: buka iframe chart.html FULL 1 LAYAR
+// (nutupin seluruh dashboard). Tombol 🔃 di pojok kanan atas overlay
+// dipakai utk kembali lagi ke dashboard (lihat #fullChartOverlay di body
+// & tutupChartFull() di bawah).
+function bukaChartFull() {
+  const ov = document.getElementById("fullChartOverlay");
+  ov?.classList.add("show");
+  // Iframe chart dimuat saat overlay tersembunyi (0x0) -> minta chart hitung ulang tampilan
+  // setelah overlay benar-benar tampil.
+  const fr = ov?.querySelector("iframe");
+  const kirim = () => { try { fr?.contentWindow?.postMessage("chart-show", "*"); } catch (e) {} };
+  requestAnimationFrame(() => { kirim(); setTimeout(kirim, 300); });
+}
+function tutupChartFull() {
+  document.getElementById("fullChartOverlay")?.classList.remove("show");
+}
+
+// ── Slide ke-3: slot kosong, disiapkan utk diisi manual nanti (cara pakai
+//    analisa, supply/demand, MVRV, dsb). Belum ada logika render -- cuma
+//    placeholder statis sampai kontennya ditentukan. ──────────────────────
+function buatPanelKosong() {
+  const panel = document.createElement("div");
+  panel.className = "card kosong-panel";
+  panel.innerHTML = `
+    <span class="title">Slot kosong</span>
+    <div class="card-body" style="white-space:normal;font-size:10.5px;">
+      -- disiapkan untuk: cara pakai analisa, supply/demand, MVRV --
+    </div>`;
+  return panel;
+}
+
+// ── Slider 3-slide: menggabungkan panel Kalender Ekonomi (slide 1) dan Tx
+//    Onchain Buy/Sell (slide 2, dulu disisipkan terpisah setelah kartu koin
+//    ke-6) jadi satu slider yang bisa digeser, ditambah slide 3 kosong.
+//    ID & class elemen di dalamnya TIDAK berubah (#cal-body, #cal-meta,
+//    #tx-buy-head/body, #tx-sell-head/body, .cal-panel, .tx-panel) jadi
+//    renderKalender()/renderTxList() tetap jalan apa adanya. ───────────────
+function buatPanelSlider() {
+  const wrap = document.createElement("div");
+  wrap.className = "slider-wrap";
+  wrap.id = "infoSlider";
+
+  const slideKalender = buatPanelKalender();
+  const slideTx = buatPanelTx();
+  const slideKosong = buatPanelKosong();
+  [slideKalender, slideTx, slideKosong].forEach(el => el.classList.add("slide-item"));
+
+  const track = document.createElement("div");
+  track.className = "slider-track";
+  track.id = "sliderTrack";
+  track.append(slideKalender, slideTx, slideKosong);
+
+  const dots = document.createElement("div");
+  dots.className = "slider-dots";
+  dots.innerHTML =
+    `<button class="sdot on" data-i="0" aria-label="Slide 1: Kalender ekonomi"></button>
+     <button class="sdot" data-i="1" aria-label="Slide 2: Tx onchain buy / sell"></button>
+     <button class="sdot" data-i="2" aria-label="Slide 3: slot kosong"></button>`;
+
+  wrap.append(track, dots);
+  return wrap;
+}
+
+// Swipe (scroll-snap) <-> titik indikator, dua arah: klik titik = geser ke
+// slide itu; geser manual = titik ikut pindah.
+function pasangSliderListener() {
+  const track = document.getElementById("sliderTrack");
+  if (!track) return;
+  const dots = Array.from(document.querySelectorAll("#infoSlider .sdot"));
+  dots.forEach(d => d.addEventListener("click", () => {
+    track.scrollTo({ left: track.clientWidth * Number(d.dataset.i), behavior: "smooth" });
+  }));
+  let ticking = false;
+  track.addEventListener("scroll", () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      const i = Math.round(track.scrollLeft / track.clientWidth);
+      dots.forEach((d, idx) => d.classList.toggle("on", idx === i));
+      ticking = false;
+    });
+  });
+}
+
+function renderKalender(list, meta) {
+  kalenderData = list || [];
+  kalenderMeta = meta || kalenderMeta;
+  const body = document.getElementById("cal-body");
+  if (!body) return;
+  const m = kalenderMeta || {};
+  const info = document.getElementById("cal-meta");   // tersembunyi, hanya muncul kalau polling gagal
+  info.hidden = !m.error;
+  info.textContent = m.error ? `\u26A0 kalender (${m.provider || "-"}): ${m.error}` : "";
+  document.querySelector(".cal-panel")?.classList.toggle("waiting", !m.updated_at);
+  if (!kalenderData.length) {
+    body.classList.add("waiting");
+    body.textContent = m.updated_at ? "-- tidak ada event di jendela waktu ini --" : "-- menunggu data --";
+    return;
+  }
+  body.classList.remove("waiting");
+  const skrg = Date.now() / 1000;
+  // kalenderData sudah terurut berdasarkan waktu (lihat snapshot_kalender()
+  // di server) -- jadi header tanggal baru cukup disisipkan tiap kali
+  // field "tgl" event ini beda dari event SEBELUMNYA di daftar, bukan
+  // dihitung ulang per hari dari awal.
+  let tglSebelumnya = null;
+  const baris = [];
+  for (const e of kalenderData) {
+    if (e.tgl && e.tgl !== tglSebelumnya) {
+      baris.push(`<div class="cal-date">[${escHtml(e.tgl)}]</div>`);
+      tglSebelumnya = e.tgl;
+    }
+    baris.push(`<div class="cal-row ${escHtml(e.impact || "")}${e.t > skrg ? " pending" : ""}">${escHtml(e.line)}</div>`);
+  }
+  body.innerHTML = baris.join("");
+}
+
+function bikinSemuaKartuTemplate() {
+  elGrid.innerHTML = "";
+  kartuDom = [];
+  // Slider 3-slide (kalender / tx onchain / kosong) -- DI ATAS kartu koin
+  // #1 & #2, langsung setelah iframe chart. Tx Buy/Sell TIDAK lagi
+  // disisipkan terpisah setelah kartu ke-6 -- sudah jadi slide ke-2 di sini.
+  elGrid.appendChild(buatPanelSlider());
+  for (let i = 0; i < TOTAL_KARTU; i++) {
+    const card = document.createElement("div");
+    card.className = "card waiting";
+    const judul = document.createElement("span");
+    judul.className = "title accent-flow";
+    judul.textContent = i < TOTAL_KARTU - 1 ? "-- menunggu data --" : "(template)";
+    card.appendChild(judul);
+    const body = document.createElement("div");
+    body.className = "card-body";
+    body.innerHTML = templateIsiHTML(null, i);
+    card.appendChild(body);
+    elGrid.appendChild(card);
+    kartuDom.push({ card, judul, body });
+  }
+  pasangSliderListener();
+}
+bikinSemuaKartuTemplate(); // <-- tampil INSTAN sebelum konek ke server sama sekali
+
+function renderTxList(list, kind) {
+  const el = document.getElementById(`tx-${kind}-body`);
+  const head = document.getElementById(`tx-${kind}-head`);
+  if (!el) return;
+  if (!list || !list.length) {
+    el.textContent = "-- belum ada tx --";
+    el.classList.add("waiting");
+    if (head) head.textContent = TX_HEADER_DEFAULT;
+    return;
+  }
+  el.classList.remove("waiting");
+  const pad2 = n => String(n).padStart(2, "0");
+  const baris = list.slice(0, 150).map((tx, i) => {
+    const coin  = String(tx.coin || tx.simbol || "-").toUpperCase();
+    const net   = `[${String(tx.network || tx.chain || coin).toUpperCase()} - ${tx.no ?? tx.n ?? (i + 1)}]`;
+    const addr  = String(tx.address || tx.addr || "-");          // alamat LENGKAP, tidak dipotong
+    const amt   = `${fmt(tx.qty ?? tx.amount)} ${coin}`;
+    const nilai = tx.usd ?? tx.value_usd ?? ((tx.price != null && tx.qty != null) ? tx.price * tx.qty : null);
+    const d     = tx.t ? new Date(tx.t * 1000) : null;
+    const waktu = d ? `${pad2(d.getHours())}:${pad2(d.getMinutes())}` : "--:--";
+    return { net, addr, amt, usd: usd(nilai, 0), waktu, urg: !!tx.urgent, label: tx.label || "" };
+  });
+  const lebar = (k, judul) => Math.max(judul.length, ...baris.map(b => b[k].length));
+  const wNet = lebar("net", "Network"), wAddr = lebar("addr", "Address");
+  const wAmt = lebar("amt", "Amount"),  wUsd  = lebar("usd", "Usd");
+  if (head) head.textContent =
+    `${"Network".padEnd(wNet)} ${"Address".padEnd(wAddr)}   ${"Amount".padStart(wAmt)} | ${"Usd".padStart(wUsd)} | Time`;
+  const sc = el.scrollTop;   // jaga posisi scroll saat daftar diperbarui
+  el.innerHTML = baris.map(b =>
+    `<div class="tx-row${b.urg ? " urg" : ""}"${b.label ? ` title="${escHtml(b.label)}"` : ""}>` +
+    escHtml(`${b.net.padEnd(wNet)} ${b.addr.padEnd(wAddr)} [ ${b.amt.padStart(wAmt)} | ${b.usd.padStart(wUsd)} | ${b.waktu} ]`) + `</div>`
+  ).join("");
+  el.scrollTop = sc;
+}
+
+function selaraskanKartu(coins) {
+  for (let i = 0; i < TOTAL_KARTU - 1; i++) {
+    const c = coins[i];
+    const { card, judul, body } = kartuDom[i];
+    // body.innerHTML diganti total tiap detik -> scroll bid/ask ke-reset ke
+    // atas tiap refresh kalau nggak disimpan dulu. Simpan posisinya sebelum
+    // render ulang, lalu kembalikan lagi setelahnya.
+    const obLama = body.querySelector(".ob-wrap pre.rest");
+    const obScroll = obLama ? obLama.scrollTop : 0;
+    // Sama kayak ob-wrap di atas: .accd-scroll (grafik Accum/Distri) juga
+    // ke-reset ke scrollLeft 0 tiap refresh kalau nggak disimpan dulu --
+    // itu sebabnya geser ke 12h/24h kelihatan "langsung balik lagi".
+    const accdLama = body.querySelector(".accd-scroll");
+    const accdScroll = accdLama ? accdLama.scrollLeft : 0;
+    // Kalau belum pernah ada .accd-scroll sama sekali (kartu baru pertama
+    // kali dirender) ATAU posisi geser sebelumnya memang udah mepet ujung
+    // kanan (lagi "ngikutin" titik live), grafik yang baru juga diposisikan
+    // mepet kanan -- biar titik terakhir (jam-bulat terakhir + titik live)
+    // langsung kelihatan TANPA perlu digeser manual dulu. Kalau user lagi
+    // ngelihat histori di tengah/kiri (scroll manual), posisi itu tetap
+    // dipertahankan apa adanya (lihat accdScroll di bawah), nggak dipaksa
+    // balik ke kanan.
+    const accdIkutUjung = !accdLama ||
+      (accdLama.scrollLeft + accdLama.clientWidth >= accdLama.scrollWidth - 2);
+    if (c) {
+      card.className = "card live";
+      judul.innerHTML = `${c.simbol.toUpperCase()}/USDT <span class="badge-live">LIVE</span>`;
+      body.innerHTML = templateIsiHTML(c, i);
+    } else {
+      card.className = "card waiting";
+      judul.textContent = "-- menunggu data --";
+      body.innerHTML = templateIsiHTML(null, i);
+    }
+    if (obScroll) {
+      const obBaru = body.querySelector(".ob-wrap pre.rest");
+      if (obBaru) obBaru.scrollTop = obScroll;
+    }
+    const accdBaru = body.querySelector(".accd-scroll");
+    if (accdBaru) {
+      if (accdIkutUjung) {
+        // Set langsung DULU (kebanyakan browser langsung "nempel"), TAPI juga
+        // dijadwalkan ulang 2x lewat requestAnimationFrame sebagai jaga-jaga --
+        // di sebagian WebView Android, scrollWidth yang dibaca PERSIS sesaat
+        // setelah innerHTML diganti kadang belum final (reflow/layout-nya
+        // ketunda), jadi nilai scrollLeft yang di-set duluan bisa "nggak
+        // nempel"/ketimpa balik ke 0 begitu layout akhirnya kelar dihitung.
+        // Nunggu 2 frame (bukan cuma 1) buat mastiin reflow-nya udah 100% kelar.
+        accdBaru.scrollLeft = accdBaru.scrollWidth;
+        requestAnimationFrame(() => {
+          accdBaru.scrollLeft = accdBaru.scrollWidth;
+          requestAnimationFrame(() => { accdBaru.scrollLeft = accdBaru.scrollWidth; });
+        });
+      } else {
+        accdBaru.scrollLeft = accdScroll;
+      }
+    }
+  }
+}
+
+// ── Koneksi WebSocket BENERAN ke dashboard_server.py ────────────────────
+// Server harus sudah jalan duluan: python3 dashboard_server.py
+// Host/port diambil dari input di header, BUKAN auto-detect dari lokasi
+// halaman (lihat catatan di atas kenapa auto-detect nggak reliable).
+let ws, percobaanReconnect = 0, reconnectTimer = null;
+let coinsTerakhir = []; // cache data coin terakhir dari WS, dipakai selarasJamAccd() biar bisa render ulang grafik tanpa nunggu tick WS baru
+function connect() {
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  if (ws) { ws.onclose = null; ws.close(); }  // putus koneksi lama kalau ganti host manual
+
+  const host = hostInput.value.trim();
+  const port = portInput.value.trim();
+  localStorage.setItem("ws_host", host);
+  localStorage.setItem("ws_port", port);
+  const url = `ws://${host}:${port}/ws`;
+
+  tambahLog(`Mencoba konek ke ${url} ...`, "info");
+  document.getElementById("dot").className = "dot wait";
+  document.getElementById("status-text").textContent = "Menyambungkan...";
+
+  ws = new WebSocket(url);
+
+  ws.onopen = () => {
+    percobaanReconnect = 0;
+    document.getElementById("dot").className = "dot ok";
+    document.getElementById("status-text").textContent = `Tersambung (${host}:${port})`;
+    tambahLog("WebSocket tersambung ke dashboard_server.py", "ok");
+  };
+  ws.onclose = () => {
+    document.getElementById("dot").className = "dot bad";
+    document.getElementById("status-text").textContent = "Terputus, mencoba lagi...";
+    percobaanReconnect++;
+    tambahLog(`Koneksi terputus. Reconnect percobaan #${percobaanReconnect} dalam 2 detik...`, "err");
+    reconnectTimer = setTimeout(connect, 2000);
+  };
+  ws.onerror = () => {
+    tambahLog(`Error koneksi WebSocket ke ${url} -- cek server jalan & host/port cocok.`, "err");
+    ws.close();
+  };
+  ws.onmessage = (ev) => {
+    try {
+      const data = JSON.parse(ev.data);
+      coinsTerakhir = data.coins || []; // cache buat selarasJamAccd() di bawah
+      selaraskanKartu(coinsTerakhir);
+      if ("calendar" in data) {
+        renderKalender(data.calendar, data.calendar_meta);
+        tambahLog(`Kalender ekonomi diperbarui: ${data.calendar.length} event.`, "ok");
+      }
+      // Tx buy/sell: opsional, "terhubung sendiri di server" -- kalau field
+      // belum dikirim server, panel tetap diam di "-- menunggu data --".
+      if ("tx_buy" in data || "tx_sell" in data) {
+        document.querySelector(".tx-panel")?.classList.remove("waiting");
+        renderTxList(data.tx_buy || [], "buy");
+        renderTxList(data.tx_sell || [], "sell");
+        tambahLog(`Tx report diperbarui: ${(data.tx_buy || []).length} buy, ${(data.tx_sell || []).length} sell.`, "ok");
+      }
+      tambahLog(`Data diterima: ${(data.coins || []).length} coin diperbarui.`, "ok");
+    } catch (e) {
+      tambahLog(`Gagal parse data dari server: ${e}`, "err");
+    }
+  };
+}
+document.getElementById("btn-connect").addEventListener("click", connect);
+connect();
+
+setInterval(() => {
+  document.getElementById("clock").textContent = new Date().toLocaleTimeString("id-ID");
+}, 1000);
+
+// Selaras otomatis pas pindah jam (mis. 03.59.59 -> 04.00.00): label sumbu-x
+// & jendela FIFO grafik Accum/Distri dihitung ulang dari jam device SETIAP
+// selaraskanKartu() jalan -- normalnya ini sudah sering (tiap tick WS), tapi
+// kalau pas momen pindah jam persis nggak kebetulan ada tick WS yang lewat,
+// dijadwalkan paksa satu kali render ulang tepat di detik 00 tiap jam baru
+// (pakai data coin terakhir yang di-cache di coinsTerakhir), jadi nggak
+// nunggu tick berikutnya buat selaras.
+function jadwalkanSelarasJam() {
+  const sekarang = new Date();
+  const jamBerikutnya = new Date(sekarang);
+  jamBerikutnya.setHours(sekarang.getHours() + 1, 0, 0, 0);
+  const delay = jamBerikutnya - sekarang;
+  setTimeout(() => {
+    if (coinsTerakhir.length) selaraskanKartu(coinsTerakhir);
+    jadwalkanSelarasJam(); // jadwalkan lagi buat jam berikutnya
+  }, delay);
+}
+jadwalkanSelarasJam();
+setInterval(() => renderKalender(kalenderData, kalenderMeta), 60000);
+</script>
+</body>
+</html>
