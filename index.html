@@ -261,6 +261,15 @@
   .cal-row.high { border-left-color: var(--red); }
   .cal-row.medium { border-left-color: #d2a53c; }
   .cal-row.pending { color: var(--text-dim); }   /* event belum rilis */
+  /* Prev/Fcst/Act/Dev dipisah ke blok KANAN: 4 kolom lebar tetap, rata kanan -> angka
+     sejajar antar baris & gampang dibandingkan. Sisi kiri (jam, flag, event, sektor)
+     mengisi sisa ruang; baris & header sama-sama min-width supaya tetap lurus saat digeser. */
+  .cal-row, .cal-hd { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 540px; }
+  .cal-left { flex: 1 1 auto; white-space: pre; }
+  .cal-vals { flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, 62px); gap: 4px; text-align: right; font-variant-numeric: tabular-nums; }
+  .cal-hd .cal-vals { color: var(--text-faint); }
+  /* Jarak 1 baris kosong di bawah blok Volume & Order Book di tiap kartu */
+  .spasi-kartu { height: 1.5em; }
   /* Panel Tx versi MINIMALIS: tanpa kotak tebal, tinggi TETAP + scroll sendiri di dalam kolom,
      jadi sebanyak apa pun Tx masuk, kartu koin di bawahnya tidak ikut bergeser. */
   .card.tx-panel { background: transparent; border: 0; border-top: 1px solid var(--border);
@@ -358,7 +367,7 @@
     <div class="conn-info">
       <span class="pill"><span class="dot bad" id="dot"></span><span id="status-text">Belum tersambung</span></span>
       <span class="pill">
-        ws://<input id="host-input" value="127.0.0.1" style="width:90px;background:none;border:none;color:var(--blue);font-family:inherit;font-size:11px;">:<input id="port-input" value="8765" style="width:42px;background:none;border:none;color:var(--blue);font-family:inherit;font-size:11px;">
+        <span id="ws-skema">ws://</span><input id="host-input" value="127.0.0.1" style="width:90px;background:none;border:none;color:var(--blue);font-family:inherit;font-size:11px;"><span id="port-wrap">:<input id="port-input" value="8765" style="width:42px;background:none;border:none;color:var(--blue);font-family:inherit;font-size:11px;"></span><span id="api-wrap" hidden> api:<input id="api-input" placeholder="host API (opsional)" style="width:110px;background:none;border:none;color:var(--blue);font-family:inherit;font-size:11px;"></span>
         <button id="btn-connect" style="background:var(--border);border:none;color:var(--text);border-radius:4px;padding:1px 6px;font-family:inherit;font-size:10px;cursor:pointer;">connect</button>
       </span>
       <span id="clock" hidden></span>
@@ -391,14 +400,41 @@
 // BUKAN alamat server. Itu penyebab utama "nggak nyambung" sebelumnya.
 // Host/port sekarang diambil dari input di header (default 127.0.0.1:8765),
 // tersimpan di localStorage biar nggak perlu isi ulang tiap buka halaman.
-const TOTAL_KARTU = 21;
+const TOTAL_KARTU = 201;          // 200 kartu koin + 1 kartu template di ujung (dulu 20 + 1)
+const KARTU_PENUH_AWAL = 20;      // hanya 20 kartu pertama yang dirender penuh saat belum ada data;
+                                  // kartu lain ringan (kosong) sampai server mengirim data koinnya -> HP tidak berat
 const hostInput = document.getElementById("host-input");
 const portInput = document.getElementById("port-input");
-hostInput.value = localStorage.getItem("ws_host") || "127.0.0.1";
+// >>> ISI SEKALI: hostname publik dari Cloudflare Tunnel (mis. "dash.namakamu.dpdns.org").
+// Pengunjung lain otomatis tersambung ke sini tanpa isi apa-apa. Kosongkan = default lokal 127.0.0.1.
+const HOST_PUBLIK_DEFAULT = "";
+if (HOST_PUBLIK_DEFAULT && !localStorage.getItem("ws_host")) { try { localStorage.setItem("ws_host", HOST_PUBLIK_DEFAULT); } catch (e) {} }   // chart.html ikut membaca ini
+hostInput.value = localStorage.getItem("ws_host") || HOST_PUBLIK_DEFAULT || "127.0.0.1";
 portInput.value = localStorage.getItem("ws_port") || "8765";
 
+// Host publik (domain, mis. dash.namakamu.dpdns.org / xxx.trycloudflare.com) -> wss://host/ws
+// lewat Cloudflare Tunnel (WAJIB kalau halaman dibuka dari GitHub Pages/HTTPS).
+// Host lokal (IP / localhost) -> ws://host:port/ws seperti biasa.
+const apiInput = document.getElementById("api-input");
+apiInput.value = localStorage.getItem("api_host") || "";
+function bersihHost(h) { return (h || "").trim().replace(/^(wss?|https?):\/\//i, "").replace(/\/.*$/, ""); }
+function hostPublik(h) { h = bersihHost(h); return /[a-z]/i.test(h) && h.includes(".") && !/^\d+(\.\d+){3}$/.test(h); }
+function wsUrlDari(host, port) {
+  host = bersihHost(host);
+  return hostPublik(host) ? `wss://${host}/ws` : `ws://${host}:${(port || "8765").trim()}/ws`;
+}
+function updSkema() {
+  const pub = hostPublik(hostInput.value);
+  document.getElementById("ws-skema").textContent = pub ? "wss://" : "ws://";
+  document.getElementById("port-wrap").hidden = pub;
+  document.getElementById("api-wrap").hidden = !pub;
+}
+hostInput.addEventListener("input", updSkema);
+updSkema();
+// Chart (iframe) membaca host dari localStorage saat dimuat -> kalau host/port/api diubah, muat ulang chart-nya.
+let cfgChartTerakhir = [bersihHost(hostInput.value), portInput.value.trim(), bersihHost(apiInput.value)].join("|");
 function wsUrlSekarang() {
-  return `ws://${hostInput.value.trim()}:${portInput.value.trim()}/ws`;
+  return wsUrlDari(hostInput.value, portInput.value);
 }
 
 let logEntries = [];
@@ -803,8 +839,11 @@ function templateIsiHTML(c, idx) {
     chart +
     `<pre class="rest">___________________________</pre>` +
     `<pre class="rest">${sisa}</pre>` +
+    `<div class="spasi-kartu"></div>` +   // 1 baris kosong di bawah Volume
     barSisi +
-    bidAsk
+    `<div class="spasi-kartu"></div>` +   // 1 baris kosong di atas Order Book (turun 1 baris)
+    bidAsk +
+    `<div class="spasi-kartu"></div>`      // 1 baris kosong di bawah Order Book
   );
 }
 
@@ -848,6 +887,17 @@ function buatPanelTx() {
 // Format baris (disusun server, sama persis dengan template):
 //   Time | Flag Fiat Code | Bintang | Event | Sector Group | Prev: | Fcst: | Act: | Dev:
 const CAL_HEADER = "Time | Flag Code | Impact | Event | Sector Group | Prev: | Fcst: | Act: | Dev:";
+const CAL_HEADER_HTML = `<div class="tx-colhead cal-hd"><span class="cal-left">Time | Flag Code | Impact | Event | Sector Group</span>` +
+  `<span class="cal-vals"><span>Prev</span><span>Fcst</span><span>Act</span><span>Dev</span></span></div>`;
+// line dari server: "<kiri> | Prev: a | Fcst: b | Act: c | Dev: d" -> kiri & 4 nilai dipisah supaya bisa di-kolom-kan
+const RX_CAL = /^(.*?) \| Prev: (.*?) \| Fcst: (.*?) \| Act: (.*?) \| Dev: (.*)$/;
+function barisKalenderHTML(e, skrg) {
+  const cls = `cal-row ${escHtml(e.impact || "")}${e.t > skrg ? " pending" : ""}`;
+  const m = RX_CAL.exec(e.line || "");
+  if (!m) return `<div class="${cls}">${escHtml(e.line)}</div>`;
+  return `<div class="${cls}"><span class="cal-left">${escHtml(m[1])}</span>` +
+    `<span class="cal-vals"><span>${escHtml(m[2])}</span><span>${escHtml(m[3])}</span><span>${escHtml(m[4])}</span><span>${escHtml(m[5])}</span></span></div>`;
+}
 let kalenderData = [], kalenderMeta = null;
 const escHtml = x => String(x).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -860,7 +910,7 @@ function buatPanelKalender() {
             aria-label="Tampilkan chart full layar" onclick="bukaChartFull()">🔃</button>
     <div class="cal-meta" id="cal-meta" hidden></div>
     <div class="tx-scroll">
-      <div class="tx-colhead">${CAL_HEADER}</div>
+      ${CAL_HEADER_HTML}
       <div class="cal-body waiting" id="cal-body">-- menunggu data --</div>
     </div>`;
   return panel;
@@ -978,7 +1028,7 @@ function renderKalender(list, meta) {
       baris.push(`<div class="cal-date">[${escHtml(e.tgl)}]</div>`);
       tglSebelumnya = e.tgl;
     }
-    baris.push(`<div class="cal-row ${escHtml(e.impact || "")}${e.t > skrg ? " pending" : ""}">${escHtml(e.line)}</div>`);
+    baris.push(barisKalenderHTML(e, skrg));
   }
   body.innerHTML = baris.join("");
 }
@@ -999,7 +1049,7 @@ function bikinSemuaKartuTemplate() {
     card.appendChild(judul);
     const body = document.createElement("div");
     body.className = "card-body";
-    body.innerHTML = templateIsiHTML(null, i);
+    body.innerHTML = (i < KARTU_PENUH_AWAL || i === TOTAL_KARTU - 1) ? templateIsiHTML(null, i) : "";
     card.appendChild(body);
     elGrid.appendChild(card);
     kartuDom.push({ card, judul, body });
@@ -1074,7 +1124,8 @@ function selaraskanKartu(coins) {
     } else {
       card.className = "card waiting";
       judul.textContent = "-- menunggu data --";
-      body.innerHTML = templateIsiHTML(null, i);
+      if (i < KARTU_PENUH_AWAL) body.innerHTML = templateIsiHTML(null, i);
+      else if (body.innerHTML !== "") body.innerHTML = "";   // kartu cadangan: tetap ringan
     }
     if (obScroll) {
       const obBaru = body.querySelector(".ob-wrap pre.rest");
@@ -1112,11 +1163,19 @@ function connect() {
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
   if (ws) { ws.onclose = null; ws.close(); }  // putus koneksi lama kalau ganti host manual
 
-  const host = hostInput.value.trim();
+  const host = bersihHost(hostInput.value);
   const port = portInput.value.trim();
+  hostInput.value = host;
   localStorage.setItem("ws_host", host);
   localStorage.setItem("ws_port", port);
-  const url = `ws://${host}:${port}/ws`;
+  localStorage.setItem("api_host", bersihHost(apiInput.value));
+  updSkema();
+  const cfgBaru = [host, port, bersihHost(apiInput.value)].join("|");
+  if (cfgBaru !== cfgChartTerakhir) {
+    cfgChartTerakhir = cfgBaru;
+    try { document.querySelector("#fullChartOverlay iframe")?.contentWindow.location.reload(); } catch (e) {}
+  }
+  const url = wsUrlDari(host, port);
 
   tambahLog(`Mencoba konek ke ${url} ...`, "info");
   document.getElementById("dot").className = "dot wait";
