@@ -110,10 +110,17 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 // Dashboard_v2-1.html (satu origin), jadi localStorage-nya kebagi otomatis;
 // kalau mau isi manual, buka chart.html standalone & jalankan di console:
 //   localStorage.setItem('ws_host', '192.168.x.x')
-const WS_HOST = localStorage.getItem('ws_host') || '127.0.0.1';
+const bersihHost = h => String(h || '').trim().replace(/^(wss?|https?):\/\//i, '').replace(/\/.*$/, '');
+const HOST_PUBLIK_DEFAULT = '';   // >>> samakan dengan HOST_PUBLIK_DEFAULT di Dashboard.html
+const WS_HOST = bersihHost(localStorage.getItem('ws_host')) || HOST_PUBLIK_DEFAULT || '127.0.0.1';
+const WS_PORT = (localStorage.getItem('ws_port') || '8765').trim();
+const API_HOST = bersihHost(localStorage.getItem('api_host'));   // opsional: host API terpisah (mode quick tunnel)
+// Host publik (domain, lewat Cloudflare Tunnel) -> wss:// + https:// (WAJIB dari GitHub Pages/HTTPS).
+// Host lokal (IP/localhost) -> ws:// + http:// seperti biasa.
+const PUBLIK = /[a-z]/i.test(WS_HOST) && WS_HOST.includes('.') && !/^\d+(\.\d+){3}$/.test(WS_HOST);
 const CONFIG = {
-  HTTP: `http://${WS_HOST}:8766`,                // server HTTP kecil khusus histori (dashser.py)
-  WS:   `ws://${WS_HOST}:8765/chart`,            // path /chart di WS server dashser.py (port sama dgn dashboard, beda jalur)
+  HTTP: PUBLIK ? `https://${API_HOST || WS_HOST}` : `http://${WS_HOST}:8766`,   // server HTTP histori (dashser.py)
+  WS:   PUBLIK ? `wss://${WS_HOST}/chart` : `ws://${WS_HOST}:${WS_PORT}/chart`,  // path /chart di WS server dashser.py
   HISTORY: (pair, tf) => `/api/klines?symbol=${pair}&interval=${tf}&limit=500`,
   FPHIST: (pair, min) => `/api/footprint_hist?symbol=${pair}&minutes=${min}&candles=40`,   // cluster per candle (dashser.py)
   DEPTH: (pair) => `/api/depth?symbol=${pair}&limit=500`,   // order book (dashser.py)
@@ -293,23 +300,49 @@ const rsiS = chart.addSeries(LightweightCharts.LineSeries,
 [70, 25].forEach(p => rsiS.createPriceLine({ price: p, color: '#2b3139', lineWidth: 1, lineStyle: 2, axisLabelVisible: false }));
 const adS = chart.addSeries(LightweightCharts.LineSeries,
   { color: '#9d6bff', lineWidth: 2, priceLineVisible: false }, 3);
-function setPaneHeights() { try { const p = chart.panes(); p[1].setHeight(100); p[2].setHeight(76); p[3].setHeight(76); } catch (e) {} }
-setPaneHeights();
-
-/* ---------- FIX: chart dimuat saat tersembunyi (iframe di overlay Dashboard = 0x0) ----------
-   fitContent() pada lebar 0 membuat candle terjepit (minBarSpacing) + tinggi panel kacau.
-   Saat area chart pertama kali punya ukuran nyata, hitung ulang tampilan SEKALI. */
-let needFit = false;
+/* ---------- tinggi panel (Volume/MACD | RSI | A/D) & tampilan awal ----------
+   pane.setHeight() bergantung ukuran container SAAT dipanggil. Di GitHub Pages (muat lebih lambat /
+   layout belum final) pemanggilan sekali di awal bikin panel jadi sama tinggi & harga cuma sepetak.
+   Solusi: ukur tinggi asli (getHeight) lalu koreksi berulang tiap frame sampai pas 100/76/76 px. */
+const PANE_GOAL = [null, 100, 76, 76];      // tinggi panel 1..3 (px CSS); panel harga ambil sisanya
+const paneArg = [null, 100, 76, 76];
+let paneSettled = false, paneTries = 0, needFit = false;
 function visibleOK() { const el = $('c'); return el.clientWidth > 80 && el.clientHeight > 80; }
+function fitPaneHeights() {
+  paneSettled = false; paneTries = 0;
+  (function step() {
+    try {
+      const p = chart.panes();
+      if (p.length < 4 || !visibleOK()) { if (++paneTries < 90) requestAnimationFrame(step); return; }
+      let ok = true;
+      for (let i = 1; i <= 3; i++) {
+        const h = p[i].getHeight();
+        if (h > 0 && Math.abs(h - PANE_GOAL[i]) > 3) { paneArg[i] = paneArg[i] * PANE_GOAL[i] / h; p[i].setHeight(paneArg[i]); ok = false; }
+      }
+      if (ok) { paneSettled = true; return; }
+    } catch (e) { return; }
+    if (++paneTries < 40) requestAnimationFrame(step);
+  })();
+}
+// Tampilan awal: ~160 candle terakhir (bisa digeser ke histori), bukan semua 500 sekaligus yang bikin tak ada ruang geser.
+const BAR_AWAL = 160;
+function tampilanAwal() {
+  psc().applyOptions({ autoScale: true });
+  const n = candles.length, ts = chart.timeScale();
+  if (n > BAR_AWAL + 20) ts.setVisibleLogicalRange({ from: n - BAR_AWAL, to: n + 4 });
+  else ts.fitContent();
+}
 function refit() {
   if (!visibleOK()) { needFit = true; return; }
   needFit = false;
-  chart.applyOptions({ width: $('c').clientWidth, height: $('c').clientHeight });
-  setPaneHeights();
-  psc().applyOptions({ autoScale: true });
-  chart.timeScale().fitContent();
+  fitPaneHeights();
+  tampilanAwal();
 }
-new ResizeObserver(() => { if (needFit && visibleOK()) requestAnimationFrame(refit); }).observe($('c'));
+fitPaneHeights();
+new ResizeObserver(() => {
+  if (!visibleOK()) return;
+  if (needFit) requestAnimationFrame(refit); else if (!paneSettled) requestAnimationFrame(fitPaneHeights);
+}).observe($('c'));
 window.addEventListener('message', e => { if (e.data === 'chart-show') requestAnimationFrame(() => requestAnimationFrame(refit)); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && needFit) refit(); });
 
@@ -417,7 +450,7 @@ function paint(fit) {
   rsiS.setData(r); adS.setData(a); difS.setData(m.dif); deaS.setData(m.dea);
   emaS.forEach((sr, i) => sr.setData(ema[i]));
   last = { r: lv(r), a: lv(a), m1: lv(m.dif), m2: lv(m.dea), e1: lv(ema[0]), e2: lv(ema[1]), e3: lv(ema[2]) };
-  if (fit) { if (!visibleOK()) needFit = true; psc().applyOptions({ autoScale: true }); chart.timeScale().fitContent(); }
+  if (fit) { if (!visibleOK()) needFit = true; tampilanAwal(); }
   showPrice(); showLegend(candles[candles.length - 1], last);
 }
 function tick(k) {
@@ -863,7 +896,7 @@ function vMove(dir) {                                        // dir +1 = naik (h
   const d = (r.to - r.from) * .15 * dir;
   psc().setVisibleRange({ from: r.from + d, to: r.to + d });
 }
-function resetView() { psc().applyOptions({ autoScale: true }); chart.timeScale().fitContent(); }
+function resetView() { tampilanAwal(); }
 function toggleAuto() { const p = psc(); p.applyOptions({ autoScale: !p.options().autoScale }); }
 
 const vOK = typeof psc().setVisibleRange === 'function';
