@@ -294,7 +294,7 @@
      jadi tetap ringan & responsif di HP. */
   .slider-wrap { grid-column: 1 / -1; min-height: 0; }
   .slider-track {
-    display: flex; overflow-x: auto; scroll-snap-type: x mandatory;
+    display: flex; align-items: flex-start; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory;
     scrollbar-width: none; -ms-overflow-style: none;
   }
   .slider-track::-webkit-scrollbar { display: none; }
@@ -310,6 +310,62 @@
     text-align: center; min-height: 70px; color: var(--text-faint);
   }
   .kosong-panel .title { color: var(--text-faint); }
+  /* ── Slide 3: Output ML (Alpha Engine) ── */
+  .ox-panel { display: flex; flex-direction: column; gap: 6px; padding: 8px; white-space: normal; font-size: 10.5px; line-height: 1.45; }
+  .ox-title { font-weight: 700; letter-spacing: .05em; color: var(--text-dim); font-size: 11px; }
+  .ox-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .ox-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .ox-chip, .ox-sel, .ox-go { font: inherit; font-size: 11px; border-radius: 6px; padding: 4px 10px; cursor: pointer; border: 1px solid var(--border); background: transparent; color: var(--text-dim); }
+  .ox-sel { background: var(--bg); }
+  .ox-chip.on, .ox-sel.on { border-color: var(--accent); color: var(--accent); background: rgba(240,185,11,.10); }
+  .ox-go { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 700; margin-left: auto; }
+  .ox-go[disabled] { opacity: .55; cursor: wait; }
+  .ox-out { display: flex; flex-direction: column; gap: 8px; margin-top: 2px; }
+  .ox-hint { color: var(--text-faint); padding: 6px 2px; }
+  .ox-card { border: 1px solid var(--border); border-radius: 8px; padding: 8px 9px; display: flex; flex-direction: column; gap: 3px; }
+  .ox-card p { margin: 2px 0; color: var(--text-dim); }
+  .ox-h { font-weight: 700; letter-spacing: .04em; color: var(--text); margin-bottom: 3px; }
+  .ox-dim { color: var(--text-faint); font-size: 10px; }
+  .ox-warn { border-color: var(--red); color: var(--red); }
+  .ox-hd { flex-direction: row; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .ox-sym { font-size: 17px; font-weight: 800; color: var(--text); }
+  .ox-pr { text-align: right; }
+  .ox-price { font-size: 17px; font-weight: 800; color: var(--text); }
+  .up { color: var(--green); } .dn { color: var(--red); }
+  .ox-bias.red { border-color: var(--red); } .ox-bias.green { border-color: var(--green); } .ox-bias.amber { border-color: #f0b90b; }
+  .ox-bias-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ox-dot { width: 12px; height: 12px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+  .ox-bias.red .ox-bias-h { color: var(--red); } .ox-bias.green .ox-bias-h { color: var(--green); } .ox-bias.amber .ox-bias-h { color: #f0b90b; }
+  .ox-bias-t { font-size: 17px; font-weight: 800; }
+  .ox-conf { margin-left: auto; font-size: 10px; font-weight: 700; color: #f0b90b; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  .ox-meter { width: 120px; height: 6px; background: var(--border); border-radius: 4px; overflow: hidden; display: block; }
+  .ox-meter i { display: block; height: 100%; background: #f0b90b; }
+  .ox-scs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .ox-sc { border: 1px solid var(--border); border-radius: 6px; padding: 5px 6px; font-size: 10px; }
+  .ox-sc.bear { border-color: var(--red); } .ox-sc.bull { border-color: var(--green); } .ox-sc.base { border-color: #f0b90b; }
+  .ox-sc.best { background: rgba(255,255,255,.05); }
+  .ox-sc-h { font-weight: 700; display: flex; flex-direction: column; margin-bottom: 2px; }
+  .ox-sc.bear .ox-sc-h { color: var(--red); } .ox-sc.bull .ox-sc-h { color: var(--green); } .ox-sc.base .ox-sc-h { color: #f0b90b; }
+  .ox-sc-h em { font-style: normal; font-size: 8.5px; border: 1px solid currentColor; border-radius: 3px; padding: 0 3px; width: max-content; margin-top: 2px; }
+  .ox-lvs { display: flex; flex-direction: column; gap: 3px; overflow-x: auto; }
+  .ox-lv { display: grid; grid-template-columns: 54px 92px minmax(50px, 1fr) 40px minmax(120px, 1.4fr); gap: 6px; align-items: center; min-width: 360px; }
+  .ox-lv .p { font-weight: 700; color: var(--text); }
+  .ox-lv .n { text-align: right; color: var(--text-dim); }
+  .ox-lv .l { color: var(--text-dim); }
+  .ox-lv .b { height: 7px; background: var(--border); border-radius: 3px; overflow: hidden; display: block; }
+  .ox-lv .b i { display: block; height: 100%; }
+  .ox-lv.r .b i { background: var(--red); } .ox-lv.s .b i { background: var(--green); }
+  .ox-lv.cur { border: 1px solid var(--blue); border-radius: 5px; padding: 2px 4px; color: var(--blue); }
+  .ox-wn { border: 1px solid #f0b90b; background: rgba(240,185,11,.08); border-radius: 6px; padding: 5px 7px; margin-top: 4px; color: #f0b90b; }
+  .ox-st { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .ox-st > div { border: 1px solid var(--border); border-radius: 6px; padding: 5px 6px; display: flex; flex-direction: column; gap: 3px; }
+  .ox-st > .up { border-color: var(--green); color: var(--text); } .ox-st > .dn { border-color: var(--red); color: var(--text); }
+  .ox-ks { display: flex; justify-content: space-between; gap: 6px; }
+  .ox-ks b.ok { color: var(--green); } .ox-ks b.no { color: var(--red); }
+  .ox-rj { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; border-top: 1px dashed var(--border); padding-top: 5px; }
+  .ox-disc { text-align: center; padding: 2px 4px; }
+  @media (max-width: 460px) { .ox-scs, .ox-st { grid-template-columns: 1fr; } }
+
 
   /* ── Grafik Accum/Distri (pengganti tabel in/out/net lama) ── */
   .accd-wrap { display: flex; flex-direction: column; margin: 14px 0 6px; white-space: normal; }
@@ -933,19 +989,169 @@ function tutupChartFull() {
   document.getElementById("fullChartOverlay")?.classList.remove("show");
 }
 
-// ── Slide ke-3: slot kosong, disiapkan utk diisi manual nanti (cara pakai
-//    analisa, supply/demand, MVRV, dsb). Belum ada logika render -- cuma
-//    placeholder statis sampai kontennya ditentukan. ──────────────────────
-function buatPanelKosong() {
+// ── Slide ke-3: OUTPUT ML "Alpha Engine" ─────────────────────────────────────
+// Hanya bekerja saat tombol GENERATE ditekan -- tidak ada analisis/panggilan otomatis.
+// Server (output.py lewat dashser.py): ML scikit-learn + RAG + AI MixRoute -> JSON -> dirender sesuai template.
+// Angka (level, probabilitas, target) dari kode/ML; AI hanya menyusun narasi.
+const OX_DEFAULT = ["BTC", "ETH", "BNB"];
+const OX_MODEL = [
+  ["auto", "Otomatis (fallback)"], ["gemini-flash-lite", "Gemini 3.5 Flash Lite"], ["qwen-flash", "Qwen 3.6 Flash"],
+  ["deepseek-flash", "DeepSeek V4 Flash"], ["deepseek-pro", "DeepSeek V4 Pro"],
+];
+let oxSimbol = "BTC", oxModel = localStorage.getItem("ox_model") || "auto", oxBusy = false, oxTimer = null, oxDaftarSig = "";
+
+function oxApiBase() {
+  const host = bersihHost(hostInput.value);
+  if (hostPublik(host)) return `https://${bersihHost(apiInput.value) || host}`;   // publik: Cloudflare Tunnel (https)
+  return `http://${host}:8766`;
+}
+function oxFmt(x) {
+  if (x == null || isNaN(x)) return "-";
+  x = Number(x);
+  const d = Math.abs(x) >= 1000 ? 2 : Math.abs(x) >= 1 ? 4 : 6;
+  return x.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+function oxUsd(n) {
+  if (n == null || isNaN(n) || n <= 0) return "~";
+  const a = Math.abs(n);
+  return a >= 1e9 ? (n / 1e9).toFixed(2) + "B" : a >= 1e6 ? (n / 1e6).toFixed(1) + "M" : a >= 1e3 ? (n / 1e3).toFixed(0) + "K" : n.toFixed(0);
+}
+function oxDaftarSimbol() {
+  const all = (coinsTerakhir || []).map(c => c.simbol).filter(Boolean);
+  return all.length ? all : OX_DEFAULT;
+}
+function oxRefreshDaftar() {          // dipanggil saat daftar coin dari WS berubah
+  const sig = oxDaftarSimbol().join(",");
+  if (sig !== oxDaftarSig) { oxDaftarSig = sig; oxRenderChips(); }
+}
+function oxRenderChips() {
+  const el = document.getElementById("ox-chips");
+  if (!el) return;
+  const all = oxDaftarSimbol();
+  const utama = OX_DEFAULT.filter(s => all.includes(s));
+  const lain = all.filter(s => !utama.includes(s));
+  el.innerHTML = utama.map(s => `<button type="button" class="ox-chip${s === oxSimbol ? " on" : ""}" data-s="${escHtml(s)}">${escHtml(s)}</button>`).join("") +
+    (lain.length ? `<select class="ox-sel${lain.includes(oxSimbol) ? " on" : ""}" id="ox-lain"><option value="">Lainnya ▾</option>` +
+      lain.map(s => `<option value="${escHtml(s)}"${s === oxSimbol ? " selected" : ""}>${escHtml(s)}</option>`).join("") + `</select>` : "");
+}
+function buatPanelOutput() {
   const panel = document.createElement("div");
-  panel.className = "card kosong-panel";
+  panel.className = "card ox-panel";
   panel.innerHTML = `
-    <span class="title">Slot kosong</span>
-    <div class="card-body" style="white-space:normal;font-size:10.5px;">
-      -- disiapkan untuk: cara pakai analisa, supply/demand, MVRV --
-    </div>`;
+    <div class="ox-top"><span class="ox-title">ALPHA ENGINE // OUTPUT ML</span></div>
+    <div class="ox-bar"><div class="ox-chips" id="ox-chips"></div></div>
+    <div class="ox-bar">
+      <select class="ox-sel" id="ox-model">${OX_MODEL.map(([v, t]) => `<option value="${v}"${v === oxModel ? " selected" : ""}>${t}</option>`).join("")}</select>
+      <button type="button" class="ox-go" id="ox-go">⚡ Generate</button>
+    </div>
+    <div class="ox-out" id="ox-out"><div class="ox-hint">Pilih aset lalu tekan <b>Generate</b>. Tidak ada analisis otomatis — jawaban hanya muncul saat tombol ditekan.</div></div>`;
+  panel.addEventListener("click", e => {
+    const chip = e.target.closest(".ox-chip");
+    if (chip) { oxSimbol = chip.dataset.s; oxRenderChips(); return; }
+    if (e.target.closest("#ox-go")) oxGenerate();
+  });
+  panel.addEventListener("change", e => {
+    if (e.target.id === "ox-lain" && e.target.value) { oxSimbol = e.target.value; oxRenderChips(); }
+    if (e.target.id === "ox-model") { oxModel = e.target.value; localStorage.setItem("ox_model", oxModel); }
+  });
+  setTimeout(oxRenderChips, 0);
   return panel;
 }
+function oxSetBusy(b) {
+  const g = document.getElementById("ox-go");
+  if (g) { g.disabled = b; g.textContent = b ? "⏳ Menganalisis…" : "⚡ Generate"; }
+}
+async function oxGenerate() {
+  if (oxBusy) return;
+  oxBusy = true; oxSetBusy(true);
+  const out = document.getElementById("ox-out");
+  const sym = oxSimbol;
+  out.innerHTML = `<div class="ox-card ox-hint">⏳ Menganalisis <b>${escHtml(sym)}</b>… (ML + RAG + AI, bisa 10–60 detik)</div>`;
+  sinkronTinggiSlider();
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 110000);
+  try {
+    const r = await fetch(`${oxApiBase()}/api/output?symbol=${encodeURIComponent(sym)}&model=${encodeURIComponent(oxModel)}`, { signal: ctl.signal });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    oxRender(d);
+  } catch (e) {
+    const msg = e.name === "AbortError" ? "Waktu habis (110 dtk)." : (e.message || String(e));
+    const hint = /fetch|network|load failed/i.test(msg) ? " Server tidak terjangkau — pastikan dashser.py berjalan & host di kolom atas benar." : "";
+    out.innerHTML = `<div class="ox-card ox-warn">⚠ ${escHtml(msg + hint)}</div>`;
+  } finally {
+    clearTimeout(to); oxBusy = false; oxSetBusy(false); sinkronTinggiSlider();
+  }
+}
+function oxCountdown() {
+  const els = document.querySelectorAll(".ox-cd");
+  if (!els.length) { clearInterval(oxTimer); oxTimer = null; return; }
+  const now = Date.now() / 1000;
+  els.forEach(el => {
+    const s = Math.floor(Number(el.dataset.t) - now);
+    if (s <= 0) { el.textContent = "sedang/baru rilis"; return; }
+    const p = n => String(n).padStart(2, "0");
+    el.textContent = `${p(Math.floor(s / 3600))}:${p(Math.floor(s % 3600 / 60))}:${p(s % 60)}`;
+  });
+}
+function oxSpark(seri) {
+  if (!seri || seri.length < 2) return "";
+  const w = 90, h = 22, mx = 100, mn = 0;
+  const pts = seri.map((v, i) => `${(i / (seri.length - 1) * w).toFixed(1)},${(h - (v - mn) / (mx - mn) * h).toFixed(1)}`).join(" ");
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><polyline fill="none" stroke="var(--green)" stroke-width="1.6" points="${pts}"/></svg>`;
+}
+function oxRender(d) {
+  const E = escHtml, sk = d.skenario, bc = d.bias === "SHORT" ? "red" : d.bias === "LONG" ? "green" : "amber";
+  const terbaik = Object.entries(d.probs).sort((a, b) => b[1] - a[1])[0][0];
+  const chg = d.perubahan_24j, mdl = d.model || {}, ph = d.perhatikan || {}, ai = d.ai || {}, rj = d.rekam_jejak || {};
+  const scen = (k, judul, kls) => `
+    <div class="ox-sc ${kls}${terbaik === k ? " best" : ""}">
+      <div class="ox-sc-h"><span>${judul} (${sk[k].prob}%)</span>${terbaik === k ? '<em>PALING MUNGKIN</em>' : ""}</div>
+      <div>Trigger: ${E(sk[k].trigger)}</div><div>Target: ${oxFmt(sk[k].target)}</div>
+      <div>Batal: ${sk[k].batal == null ? "di luar rentang" : oxFmt(sk[k].batal)}</div>
+    </div>`;
+  const ladder = d.level.map(x => {
+    if (x.kode === "CURRENT") return `<div class="ox-lv cur"><span class="k">CURRENT</span><span class="p">▶ ${oxFmt(x.harga)}</span><span class="b"></span><span class="n"></span><span class="l">Harga saat ini</span></div>`;
+    const sisi = x.kode[0] === "R" ? "r" : "s";
+    return `<div class="ox-lv ${sisi}"><span class="k">${x.kode}</span><span class="p">${oxFmt(x.harga)}</span>` +
+      `<span class="b"><i style="width:${Math.max(4, Math.round((x.kekuatan || 0) * 100))}%"></i></span><span class="n">${oxUsd(x.notional)}</span><span class="l">${E(x.label)}</span></div>`;
+  }).join("");
+  const ev = (ph.event || []).map(e => `<div>📈 <b>${E(e.cur || "")}</b> ${E(e.judul)} (${"★".repeat({ high: 3, medium: 2 }[(e.impact || "").toLowerCase()] || 1)}) | Countdown: <span class="ox-cd" data-t="${e.t}">--:--:--</span></div>`).join("")
+    || `<div>📈 Tidak ada event signifikan 24 jam ke depan.</div>`;
+  const oc = ph.onchain ? `<div>🔗 On-chain (txt.py, lintas aset): ${ph.onchain.buy_n} buy / ${ph.onchain.sell_n} sell terakhir` +
+    (ph.onchain.buy_usd != null ? ` • Buy $${oxUsd(ph.onchain.buy_usd)} vs Sell $${oxUsd(ph.onchain.sell_usd)}` : "") + `</div>` : `<div>🔗 On-chain: data belum tersedia.</div>`;
+  const ob = ph.orderbook ? `<div>🧱 Order book ±1%: Bid $${oxUsd(ph.orderbook.bid_usd)} vs Ask $${oxUsd(ph.orderbook.ask_usd)} (imbalance ${(ph.orderbook.imbalance * 100).toFixed(0)}%)` +
+    (ph.orderbook.ask_wall ? ` • Sell wall $${oxUsd(ph.orderbook.ask_wall.notional)} @ ${oxFmt(ph.orderbook.ask_wall.harga)}` : "") +
+    (ph.orderbook.bid_wall ? ` • Buy wall $${oxUsd(ph.orderbook.bid_wall.notional)} @ ${oxFmt(ph.orderbook.bid_wall.harga)}` : "") + `</div>` : `<div>🧱 Order book: data tidak tersedia.</div>`;
+  const warns = [...(ph.peringatan || []), ...(d.peringatan_ai || [])].map(w => `<div>${E(w)}</div>`).join("");
+  const kasus = (d.kasus_mirip || []).map(k => `<div class="ox-ks"><span>• ${E(k.tgl)} (Kemiripan ${k.kemiripan}%): ${E(k.jenis)} • ${E(k.hasil)}</span><b class="${k.searah ? "ok" : "no"}">${k.searah ? "✔ searah" : "✘ beda"}</b></div>`).join("")
+    || `<div class="ox-dim">Belum ada kasus mirip.</div>`;
+  const aiNote = ai.status === "ok" ? `Narasi: ${E(ai.model_dipakai)}${ai.rag_dipakai ? ` • RAG ${ai.rag_dipakai} catatan` : ""}`
+    : `⚠ AI tidak tersedia — narasi otomatis dari aturan (${E(((ai.percobaan || [])[0] || {}).error || "tanpa alasan")})`;
+  document.getElementById("ox-out").innerHTML = `
+    <div class="ox-card ox-hd"><div><div class="ox-sym">${E(d.simbol)} / USDT</div><div class="ox-dim">${E(d.dibuat_wib)} WIB${d.dari_cache ? " • dari cache " + d.umur_cache_detik + "s" : ""}</div></div>
+      <div class="ox-pr"><div class="ox-price">$${oxFmt(d.harga)}</div>
+      <div class="${chg < 0 ? "dn" : "up"}">${chg == null ? "" : (chg < 0 ? "▼ " : "▲ ") + chg.toFixed(2) + "% (24J)"}</div>
+      <div class="ox-dim">VOL: ${d.volume_24j_base == null ? "-" : Number(d.volume_24j_base).toLocaleString("en-US", { maximumFractionDigits: 1 })} ${E(d.simbol)}</div></div></div>
+    <div class="ox-card ox-bias ${bc}"><div class="ox-bias-h"><span class="ox-dot"></span><span class="ox-bias-t">${d.bias === "NETRAL" ? "NETRAL" : d.bias + " BIAS"}</span>
+      <span class="ox-conf">KEYAKINAN MODEL: ${d.keyakinan}%<span class="ox-meter"><i style="width:${d.keyakinan}%"></i></span></span></div>
+      <p>${E(d.ringkasan)}</p>
+      <div class="ox-dim">${mdl.ml ? "Model ML aktif" : "Model heuristik (ML tidak aktif)"} • horizon ${mdl.horizon_jam} jam • akurasi uji ${mdl.akurasi_uji ?? "-"}% (tebakan dasar ${mdl.baseline ?? "-"}%) • latih ${mdl.n_latih} + ${mdl.n_nyata} prediksi nyata</div></div>
+    <div class="ox-card"><div class="ox-h">SKENARIO PROBABILITAS</div><div class="ox-scs">${scen("bear", "BEAR", "bear")}${scen("base", "BASE", "base")}${scen("bull", "BULL", "bull")}</div></div>
+    <div class="ox-card"><div class="ox-h">TANGGA LEVEL KUNCI (VP &amp; ORDER BOOK)</div><div class="ox-lvs">${ladder}</div></div>
+    <div class="ox-card"><div class="ox-h">⚡ PERHATIKAN (24 JAM KE DEPAN) &amp; RISIKO</div>${ev}${oc}${ob}${warns ? `<div class="ox-wn">⚠ ${warns}</div>` : ""}</div>
+    <div class="ox-card"><div class="ox-h">🧠 ANALISIS KONTEKS AI</div>
+      <div>💬 <b>Komentar AI:</b> ${E(ai.komentar)}</div><div>🌍 <b>Konteks Makro:</b> ${E(ai.makro)}</div><div>⚖️ <b>Psikologi Pasar:</b> ${E(ai.psikologi)}</div>
+      <div class="ox-dim">${aiNote}</div></div>
+    <div class="ox-card"><div class="ox-h">STRATEGI OPSI (JIKA NAIK VS JIKA TURUN)</div><div class="ox-st">
+      <div class="up"><b>🟢 JIKA HARGA NAIK</b><div class="ox-dim">(${E(d.strategi.naik.skenario)})</div>${d.strategi.naik.opsi.map((o, i) => `<div><b>Opsi ${i + 1}:</b> ${E(o)}</div>`).join("")}</div>
+      <div class="dn"><b>🔴 JIKA HARGA TURUN</b><div class="ox-dim">(${E(d.strategi.turun.skenario)})</div>${d.strategi.turun.opsi.map((o, i) => `<div><b>Opsi ${i + 1}:</b> ${E(o)}</div>`).join("")}</div></div></div>
+    <div class="ox-card"><div class="ox-h">📚 KASUS MIRIP (RAG &amp; REKAM JEJAK)</div>${kasus}
+      <div class="ox-rj"><span>📈 <b>REKAM JEJAK MODEL (30 HARI):</b> ${rj.n ? `Akurasi ${rj.akurasi}% (${rj.n} prediksi terverifikasi)` : "belum ada prediksi terverifikasi — terisi otomatis setelah horizon 4 jam lewat"}</span>${oxSpark(rj.seri)}</div></div>
+    <div class="ox-dim ox-disc">${E(d.disclaimer)}</div>`;
+  if (!oxTimer) oxTimer = setInterval(oxCountdown, 1000);
+  oxCountdown();
+}
+
 
 // ── Slider 3-slide: menggabungkan panel Kalender Ekonomi (slide 1) dan Tx
 //    Onchain Buy/Sell (slide 2, dulu disisipkan terpisah setelah kartu koin
@@ -960,7 +1166,7 @@ function buatPanelSlider() {
 
   const slideKalender = buatPanelKalender();
   const slideTx = buatPanelTx();
-  const slideKosong = buatPanelKosong();
+  const slideKosong = buatPanelOutput();
   [slideKalender, slideTx, slideKosong].forEach(el => el.classList.add("slide-item"));
 
   const track = document.createElement("div");
@@ -973,7 +1179,7 @@ function buatPanelSlider() {
   dots.innerHTML =
     `<button class="sdot on" data-i="0" aria-label="Slide 1: Kalender ekonomi"></button>
      <button class="sdot" data-i="1" aria-label="Slide 2: Tx onchain buy / sell"></button>
-     <button class="sdot" data-i="2" aria-label="Slide 3: slot kosong"></button>`;
+     <button class="sdot" data-i="2" aria-label="Slide 3: Output ML"></button>`;
 
   wrap.append(track, dots);
   return wrap;
@@ -995,9 +1201,20 @@ function pasangSliderListener() {
     requestAnimationFrame(() => {
       const i = Math.round(track.scrollLeft / track.clientWidth);
       dots.forEach((d, idx) => d.classList.toggle("on", idx === i));
+      sinkronTinggiSlider();
       ticking = false;
     });
   });
+  // Tiap slide punya tinggi sendiri (slide 3 bisa panjang): tinggi track = tinggi slide yang sedang tampil.
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => sinkronTinggiSlider()); Array.from(track.children).forEach(el => ro.observe(el)); }
+  window.addEventListener("resize", sinkronTinggiSlider);
+  requestAnimationFrame(sinkronTinggiSlider);
+}
+function sinkronTinggiSlider() {
+  const track = document.getElementById("sliderTrack");
+  if (!track || !track.clientWidth) return;
+  const el = track.children[Math.round(track.scrollLeft / track.clientWidth)];
+  if (el) track.style.height = el.offsetHeight + "px";
 }
 
 function renderKalender(list, meta) {
@@ -1204,6 +1421,7 @@ function connect() {
     try {
       const data = JSON.parse(ev.data);
       coinsTerakhir = data.coins || []; // cache buat selarasJamAccd() di bawah
+      oxRefreshDaftar();               // chip aset slide 3 ikut daftar coin dari server
       selaraskanKartu(coinsTerakhir);
       if ("calendar" in data) {
         renderKalender(data.calendar, data.calendar_meta);
