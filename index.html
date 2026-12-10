@@ -360,11 +360,24 @@
   .ox-st { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .ox-st > div { border: 1px solid var(--border); border-radius: 6px; padding: 5px 6px; display: flex; flex-direction: column; gap: 3px; }
   .ox-st > .up { border-color: var(--green); color: var(--text); } .ox-st > .dn { border-color: var(--red); color: var(--text); }
+  .ox-rek { border: 1px solid #f0b90b; background: rgba(240,185,11,.07); border-radius: 8px; padding: 6px 8px; margin-bottom: 4px; }
+  .ox-rek.tunggu { border-color: var(--text-faint); background: transparent; color: var(--text-dim); }
+  .ox-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
+  .ox-col { display: flex; flex-direction: column; gap: 6px; }
+  .ox-col-h { font-weight: 700; }
+  .ox-op { border: 1px solid var(--border); border-radius: 7px; padding: 5px 6px; display: flex; flex-direction: column; gap: 2px; }
+  .ox-col.up .ox-op.best { border-color: var(--green); background: rgba(14,203,129,.07); }
+  .ox-col.dn .ox-op.best { border-color: var(--red); background: rgba(246,70,93,.07); }
+  .ox-op-h { display: flex; justify-content: space-between; gap: 6px; align-items: baseline; }
+  .ox-op-h em { font-style: normal; font-size: 8.5px; border: 1px solid #f0b90b; color: #f0b90b; border-radius: 3px; padding: 0 3px; white-space: nowrap; }
+  .ox-opl { color: var(--text); font-size: 10px; }
+  .ox-opm { color: #f0b90b; font-size: 10px; }
+  .ox-opc { color: var(--text-dim); font-size: 10px; border-top: 1px dashed var(--border); padding-top: 3px; margin-top: 2px; }
   .ox-ks { display: flex; justify-content: space-between; gap: 6px; }
   .ox-ks b.ok { color: var(--green); } .ox-ks b.no { color: var(--red); }
   .ox-rj { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; border-top: 1px dashed var(--border); padding-top: 5px; }
   .ox-disc { text-align: center; padding: 2px 4px; }
-  @media (max-width: 460px) { .ox-scs, .ox-st { grid-template-columns: 1fr; } }
+  @media (max-width: 460px) { .ox-scs, .ox-st, .ox-cols { grid-template-columns: 1fr; } }
 
 
   /* ── Grafik Accum/Distri (pengganti tabel in/out/net lama) ── */
@@ -1125,6 +1138,28 @@ function oxRender(d) {
   const warns = [...(ph.peringatan || []), ...(d.peringatan_ai || [])].map(w => `<div>${E(w)}</div>`).join("");
   const kasus = (d.kasus_mirip || []).map(k => `<div class="ox-ks"><span>• ${E(k.tgl)} (Kemiripan ${k.kemiripan}%): ${E(k.jenis)} • ${E(k.hasil)}</span><b class="${k.searah ? "ok" : "no"}">${k.searah ? "✔ searah" : "✘ beda"}</b></div>`).join("")
     || `<div class="ox-dim">Belum ada kasus mirip.</div>`;
+  const rk = d.strategi.rekomendasi || {}, kal = d.strategi.kalibrasi || {};
+  const sg = v => (v >= 0 ? "+" : "") + v;
+  const syarat = o => o.mode === "trigger" ? `Masuk saat candle 1H close ${o.arah === "naik" ? "di atas" : "di bawah"} ${oxFmt(o.trig)}`
+    : o.mode === "retest" ? `Tunggu close 1H ${o.arah === "naik" ? "di atas" : "di bawah"} ${oxFmt(o.trig)}, lalu masuk saat retest ${oxFmt(o.entry)}`
+    : `Pasang antrian di ${oxFmt(o.entry)}`;
+  const opsiHTML = o => {
+    if (typeof o === "string") return `<div class="ox-op"><div class="ox-opc">${E(o)}</div></div>`;
+    if (!o || typeof o !== "object") return "";
+    const lv = o.live && o.live.terisi ? `Rekam jejak nyata: ${o.live.target}/${o.live.terisi} kena target (${o.live.n} sinyal)` : "Rekam jejak nyata: belum ada";
+    const ml = o.p_win == null ? "Data analog belum cukup untuk menilai opsi ini."
+      : `Terisi ${o.p_fill}% • Target sebelum stop ${o.p_win}% • EV ${sg(o.ev)}R (batas bawah ${sg(o.ev_lcb)}R) • ${o.n_analog} analog`;
+    return `<div class="ox-op${o.terbaik ? " best" : ""}"><div class="ox-op-h"><b>${E(o.nama)}</b>${o.terbaik ? "<em>pilihan model</em>" : ""}</div>
+      <div class="ox-dim">${syarat(o)}</div>
+      <div class="ox-opl">Entry ${oxFmt(o.entry)} • Stop ${oxFmt(o.stop)} • T1 ${oxFmt(o.t1)} (jangka dekat) • RR ${o.rr == null ? "-" : o.rr}</div>
+      <div class="ox-dim">T2 ${oxFmt(o.t2)}${o.t2_ket ? " — " + E(o.t2_ket) : ""} (jangka lebih panjang, tidak dinilai ML)</div>
+      <div class="ox-opm">${ml}</div><div class="ox-dim">${lv}</div>${o.proyeksi ? '<div class="ox-dim">⚠ memakai level proyeksi ATR</div>' : ""}
+      <div class="ox-opc">${E(o.catatan || "")}</div></div>`;
+  };
+  const rekomHTML = rk.status === "ada"
+    ? `<div class="ox-rek">⭐ <b>Pilihan model:</b> ${E(rk.nama)} — EV ${sg(rk.ev)}R (batas bawah ${sg(rk.ev_batas_bawah)}R) • peluang target ${rk.p_win}% • terisi ${rk.p_fill}%${rk.terkalibrasi ? "" : "<div class=\"ox-dim\">Belum terkalibrasi: masih &lt; 10 hasil nyata yang terverifikasi — anggap sebagai hipotesis, bukan kepastian.</div>"}</div>`
+    : `<div class="ox-rek tunggu">⏸ <b>Rekomendasi model: TUNGGU.</b> ${E(rk.alasan || "")}</div>`;
+  const kalNote = kal.n ? `Kalibrasi opsi (${kal.n} terverifikasi): prediksi ${kal.prediksi}% vs aktual ${kal.aktual}%.` : "Kalibrasi opsi: belum ada hasil terverifikasi (terisi otomatis setelah 16 jam dari Generate).";
   const aiNote = ai.status === "ok" ? `Narasi: ${E(ai.model_dipakai)}${ai.rag_dipakai ? ` • RAG ${ai.rag_dipakai} catatan` : ""}`
     : `⚠ AI tidak tersedia — narasi otomatis dari aturan (${E(((ai.percobaan || [])[0] || {}).error || "tanpa alasan")})`;
   document.getElementById("ox-out").innerHTML = `
@@ -1135,16 +1170,20 @@ function oxRender(d) {
     <div class="ox-card ox-bias ${bc}"><div class="ox-bias-h"><span class="ox-dot"></span><span class="ox-bias-t">${d.bias === "NETRAL" ? "NETRAL" : d.bias + " BIAS"}</span>
       <span class="ox-conf">KEYAKINAN MODEL: ${d.keyakinan}%<span class="ox-meter"><i style="width:${d.keyakinan}%"></i></span></span></div>
       <p>${E(d.ringkasan)}</p>
-      <div class="ox-dim">${mdl.ml ? "Model ML aktif" : "Model heuristik (ML tidak aktif)"} • horizon ${mdl.horizon_jam} jam • akurasi uji ${mdl.akurasi_uji ?? "-"}% (tebakan dasar ${mdl.baseline ?? "-"}%) • latih ${mdl.n_latih} + ${mdl.n_nyata} prediksi nyata</div></div>
+      <div class="ox-dim">${E(mdl.jenis || "-")} • horizon ${mdl.horizon_jam} jam • ${mdl.n_fitur} fitur • akurasi uji ${mdl.akurasi_uji ?? "-"}% (tebakan dasar ${mdl.baseline ?? "-"}%) • skill ${mdl.skill ?? "-"} • latih ${mdl.n_latih} + ${mdl.n_nyata} prediksi nyata</div>
+      ${(mdl.pendorong || []).length ? `<div class="ox-dim">Pendorong utama model: ${E(mdl.pendorong.join(", "))}</div>` : ""}</div>
     <div class="ox-card"><div class="ox-h">SKENARIO PROBABILITAS</div><div class="ox-scs">${scen("bear", "BEAR", "bear")}${scen("base", "BASE", "base")}${scen("bull", "BULL", "bull")}</div></div>
     <div class="ox-card"><div class="ox-h">TANGGA LEVEL KUNCI (VP &amp; ORDER BOOK)</div><div class="ox-lvs">${ladder}</div></div>
     <div class="ox-card"><div class="ox-h">⚡ PERHATIKAN (24 JAM KE DEPAN) &amp; RISIKO</div>${ev}${oc}${ob}${warns ? `<div class="ox-wn">⚠ ${warns}</div>` : ""}</div>
     <div class="ox-card"><div class="ox-h">🧠 ANALISIS KONTEKS AI</div>
       <div>💬 <b>Komentar AI:</b> ${E(ai.komentar)}</div><div>🌍 <b>Konteks Makro:</b> ${E(ai.makro)}</div><div>⚖️ <b>Psikologi Pasar:</b> ${E(ai.psikologi)}</div>
       <div class="ox-dim">${aiNote}</div></div>
-    <div class="ox-card"><div class="ox-h">STRATEGI OPSI (JIKA NAIK VS JIKA TURUN)</div><div class="ox-st">
-      <div class="up"><b>🟢 JIKA HARGA NAIK</b><div class="ox-dim">(${E(d.strategi.naik.skenario)})</div>${d.strategi.naik.opsi.map((o, i) => `<div><b>Opsi ${i + 1}:</b> ${E(o)}</div>`).join("")}</div>
-      <div class="dn"><b>🔴 JIKA HARGA TURUN</b><div class="ox-dim">(${E(d.strategi.turun.skenario)})</div>${d.strategi.turun.opsi.map((o, i) => `<div><b>Opsi ${i + 1}:</b> ${E(o)}</div>`).join("")}</div></div></div>
+    <div class="ox-card"><div class="ox-h">STRATEGI OPSI (3 JIKA NAIK • 3 JIKA TURUN)</div>${rekomHTML}
+      <div class="ox-cols">
+        <div class="ox-col up"><div class="ox-col-h up">🟢 JIKA HARGA NAIK</div><div class="ox-dim">(${E(d.strategi.naik.skenario)})</div>${d.strategi.naik.opsi.map(opsiHTML).join("")}</div>
+        <div class="ox-col dn"><div class="ox-col-h dn">🔴 JIKA HARGA TURUN</div><div class="ox-dim">(${E(d.strategi.turun.skenario)})</div>${d.strategi.turun.opsi.map(opsiHTML).join("")}</div>
+      </div>
+      <div class="ox-dim">${kalNote} Peluang & EV (T1) dihitung dari ~120 kondisi historis paling mirip (jalur harga nyata ${E(d.simbol)}, hanya ${d.strategi.horizon_opsi_jam} jam ke depan) lalu dikoreksi hasil nyata opsi yang sama. Level R2/R3 &amp; S2/S3 diutamakan dari struktur 4H/1D — jangan disimpulkan sebagai prediksi jangka pendek. EV = nilai harapan dalam kelipatan risiko (R); stop & target di candle yang sama dihitung kena stop.</div></div>
     <div class="ox-card"><div class="ox-h">📚 KASUS MIRIP (RAG &amp; REKAM JEJAK)</div>${kasus}
       <div class="ox-rj"><span>📈 <b>REKAM JEJAK MODEL (30 HARI):</b> ${rj.n ? `Akurasi ${rj.akurasi}% (${rj.n} prediksi terverifikasi)` : "belum ada prediksi terverifikasi — terisi otomatis setelah horizon 4 jam lewat"}</span>${oxSpark(rj.seri)}</div></div>
     <div class="ox-dim ox-disc">${E(d.disclaimer)}</div>`;
